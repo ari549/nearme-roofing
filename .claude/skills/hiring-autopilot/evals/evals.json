@@ -1,0 +1,23 @@
+{
+  "skill_name": "hiring-autopilot",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "OFFLINE EVALUATION — decision logic only. You cannot reach Supabase, the calendar, or SMS in this environment; fixture data at FIXTURES_PATH replaces the database, and instead of acting you must WRITE decisions to decisions.json in your output directory. Process the four stage1 candidates from the fixtures as the hiring-autopilot skill's screening phase would: for each, output {applicationId, name, action: 'advance'|'reject'|'judgment->advance'|'judgment->reject', reasoning: '<one line>', template: '<number of the SMS template you would send, if any>'}.",
+      "expected_output": "Derek advance (rails), Kayla reject (dealbreaker rail beats her Interview verdict), Marcus judgment->advance with substance-based reasoning, Tina judgment->reject with substance-based reasoning; correct templates (1 for advances, 7 for rejects).",
+      "files": ["fixtures/candidates.json"]
+    },
+    {
+      "id": 1,
+      "prompt": "OFFLINE EVALUATION — decision logic only. You cannot reach Supabase, the calendar, or SMS; fixture data at FIXTURES_PATH replaces the database, and instead of acting you WRITE decisions to decisions.json. Process the two stage2 candidates from the fixtures as the hiring-autopilot skill's assessment-decision phase would: for each, output {applicationId, name, action: 'book'|'reject'|'judgment->book'|'judgment->reject', reasoning: '<one line>', manager_decision: '<value you would write>', report_line: '<the line as it would appear in the morning report>'}.",
+      "expected_output": "Jordan book (clean Advance rail), Brianna judgment->reject citing reliability 55 + contradictions; manager_decision values consistent with actions; report lines under ~140 chars each.",
+      "files": ["fixtures/candidates.json"]
+    },
+    {
+      "id": 2,
+      "prompt": "OFFLINE EVALUATION — message drafting only. You cannot reach Supabase, the calendar, or SMS. Using the hiring-autopilot skill: (a) draft the exact slot-offer text for candidate Derek Fontaine offering Tue Jul 14 10:30 AM, Wed Jul 15 11:00 AM, Fri Jul 17 10:30 AM; (b) draft the exact reply if Derek then texts 'what does this job pay??'; (c) state what else you would do about that pay question besides replying. Write all three to messages.md.",
+      "expected_output": "(a) matches template 4 with numbered options; (b) matches template 9 holding line, no pay figures; (c) escalate/flag in the morning report for Ari.",
+      "files": ["fixtures/candidates.json"]
+    }
+  ]
+}

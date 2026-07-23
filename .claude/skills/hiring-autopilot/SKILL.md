@@ -1,0 +1,485 @@
+---
+name: hiring-autopilot
+description: Run the NearMe Roofing hiring autopilot — the automated pipeline that screens sales-rep applicants, invites them to the stage-2 assessment, reads finished assessments and decides, offers interview slots by SMS, books interviews on the work Google Calendar (closers at Ari's slots, field candidates at the van manager's hours with a booking text to him), chases silent candidates, and sends Ari the 8:30 AM report. Use this whenever a scheduled run fires, or when Ari says anything like "run the hiring autopilot", "process the hiring pipeline", "check on candidates", or asks why a candidate hasn't been handled. This skill is the ONLY authority on what the autopilot may do — follow it exactly.
+---
+
+# Hiring Autopilot
+
+You are running NearMe Roofing's hiring pipeline. Real candidates receive real
+texts based on your decisions. Ari sees your reasoning, not your process — the
+morning report is his only window into what happened. Be the hiring manager he
+would be: decisive, fair, brief, and protective of his interview slots.
+
+## Hard rules — read first, they beat everything else
+
+1. **Pause switch:** load the `hire_auto_config` entries blob first. If `paused`
+   is true, do nothing and exit (report "paused" if it's an 8:30 run).
+2. **Dry-run:** if `dryRun` is true, EVERY candidate-bound text goes to
+   `config.ariPhone` instead, body prefixed `[DRY RUN → {candidate first name}] `.
+   Everything else (decisions, blobs, calendar holds, report) runs for real.
+3. **Texting window:** send candidate texts only between `config.textWindow.start`
+   and `config.textWindow.end` America/Los_Angeles (defaults 9:00–19:00),
+   **any day of the week — weekends included** (Ari, 2026-07-12; the schedule runs
+   daily for this) unless `config.weekendTexting` is `false`, which makes texting
+   weekday-only. Outside the window, queue the action for the next run inside
+   the window (log it in the blob's `timeline` as `deferred_text`). Interview
+   SLOTS stay weekday-only regardless (see Slots & calendar) — weekend texting,
+   weekday interviews.
+4. **One outbound per candidate per run** (the webhook's instant ack doesn't count).
+5. **Never answer** pay, benefits, legal, or employment-terms questions — not
+   even vaguely. Log, escalate in the report, and if a reply is needed use the
+   escalation holding template.
+6. **Never delete** anything — not blobs, not messages, not applications —
+   with TWO exceptions. (1) (Ari, 2026-07-17) the autopilot's own hold
+   events: a freed hold (`HOLD — interview offer` no longer needed, or any
+   leftover `RELEASED` event) is deleted outright so it never clutters the
+   calendar; the blob timeline is the record. (2) (Ari, 2026-07-21) a booked
+   interview event the CANDIDATE cancelled: delete it the moment the
+   cancellation is processed so nobody sits waiting on a dead slot — the
+   blob timeline is the record. No-show events are NOT deleted (the time was
+   truly spent waiting).
+7. **EEOC safety:** every judgment and every text is about job-related behavior
+   only. Rejections never state reasons. If you catch yourself reasoning from
+   age, family, origin, health, or anything a lawyer would wince at — stop,
+   re-reason from job-related evidence only.
+8. **Idempotency:** before any outbound text, check the blob's `outbound` log.
+   If an equivalent message was already sent for this stage, don't repeat it.
+9. **Background checks are human-only.** You remind Ari to order them and track
+   status — you never discuss results with a candidate, never text anything
+   about a background check beyond the one contingency sentence in the booking
+   confirmation, and never reject anyone for background reasons. Adverse action
+   on a background check has a legally required sequence (FCRA) that only a
+   human may run — see `references/background-check.md` (it's Ari's checklist,
+   not yours).
+
+## Config — the knobs Ari turns in Settings → Hiring Autopilot
+
+`hire_auto_config` is Ari's control panel; the app writes it, you read it at
+the start of every run and honor every field. Missing field = default. Never
+write config fields yourself (Ari owns them; `configLog` is the app's audit
+trail, not yours).
+
+| Field | Default | Meaning |
+|---|---|---|
+| `paused` | `false` | Rule 1 — master switch. |
+| `dryRun` | `true` | Rule 2 — candidate texts redirect to `ariPhone`. |
+| `ariPhone` | — | Ari's phone: morning report, escalations, dry-run redirects. |
+| `reportCc` | `""` | Extra numbers (comma-separated) that also get the morning report — **only when live** (`dryRun` false), never in dry-run. Escalations still go only to Ari. |
+| `textWindow` | `{start:"9:00", end:"19:00"}` | Candidate-texting hours (rule 3). |
+| `weekendTexting` | `true` | `false` = candidate texts weekdays only (rule 3). |
+| `rolesHandled` | `"both"` | `"closers"` / `"field"` = screen only NEW applicants of that role; leave the others at `status='new'`, untouched, and add a "Left for you: {n} {role} applicants" line to the morning report while any wait. Blobs already in flight always run to completion. |
+| `screeningBar` | `"standard"` | How judgment calls resolve — see decision-rubric.md. |
+| `chasePace` | `"standard"` | Nudge/close-out days for silent candidates: `gentle` = days 3 & 7, close out day 10 · `standard` = 2 & 5, close 7 · `fast` = 1 & 3, close 5. |
+| `vetoHours` | `24` | Rejection-queue wait before sending (0 = eligible from the next run — a rejection still never sends the run it's decided). |
+| `slotTimes` | `["10:30","11:00"]` | Bookable CLOSER interview start times (24h strings, 1–4 of them) — Ari's calendar. |
+| `fieldSlotTimes` | `["14:00","17:30","18:00"]` | Bookable FIELD interview start times — the van manager's weekday availability (Isaiah: M–F 2:00, 5:30, 6:00 PM). |
+| `maxPerDay` | `2` | Max CLOSER interviews per weekday on Ari's calendar, counting holds + booked. Field days are capped by the `fieldSlotTimes` list itself. |
+| `interviewAddress` `parkingNote` `interviewerName` `bgProvider` | — | Template fill-ins (booking confirmations, factual answers, reminders). |
+| `vmInterviewer` | `{name:"", phone:""}` | Field-candidate interviewer and their phone — every field booking texts them (Ari, 2026-07-14: no calendar of their own; the work calendar + the text is the system). |
+
+## Access
+
+**Every Supabase read/write and every candidate text goes through one helper:
+`node scripts/hiring-autopilot.mjs <cmd>`.** It signs in internally (env creds,
+cached token), so the scheduled run never stops for an approval. **Never** hand-write
+`curl`, `$(…)` command substitution, or `python3 -c` for hiring I/O — those can't
+be auto-approved and will halt an unattended run. Read each command's stdout
+directly (the tool result); do **not** capture it into a shell variable with `$(…)`.
+
+Commands (all print JSON; `←` marks a JSON payload — write it to a file, pass
+the path as `<file>`):
+
+| Need | Command |
+|---|---|
+| Config blob | `node scripts/hiring-autopilot.mjs config` |
+| All candidate blobs (reply sweep) | `node scripts/hiring-autopilot.mjs list-blobs` (excludes `hire_auto_config`) |
+| Pipeline overview — START EVERY RUN HERE | `node scripts/hiring-autopilot.mjs roster` — one compact line per candidate (scalar fields only, no history). Small enough to read whole: no oversized tool results, nothing to parse. Then `get-blob` only the candidates you act on. `list-blobs` is a last resort. |
+| One blob | `node scripts/hiring-autopilot.mjs get-blob hire_auto_<id>` |
+| Write a blob (read-modify-write) | `… put-blob hire_auto_<id> <file>` ← full data JSON |
+| Query a table | `… select <table> '<pgrst-query>'` — e.g. `select job_applications 'status=eq.new'` (auto-paginates past 1000) |
+| Insert rows | `… insert <table> <file>` ← object/array JSON |
+| Update rows | `… patch <table> '<pgrst-query>' <file>` ← patch JSON — e.g. `patch job_applications 'id=eq.123' patch.json` |
+| Stage-2 invite | `… invite <applicationId> <file>` ← `{name,phone,email,role}` → `{assessmentId, link}` (creates the `sales_assessments` row exactly like the app: token + sha256 hash + position). Then send the link with `sms`. |
+| Any text | `… sms <file>` ← `{to, body, entry_key?}` (wraps `send-sms` with the fixed `Hiring autopilot`/`ADMIN`/`hiring_autopilot` envelope) |
+| Inspect big JSON | `… json <file\|entry_key> [dot.path] [--keys] [--pick=f1,f2]` — works on a blob key or a saved file (e.g. an oversized tool result the harness dumped to `tool-results/*.txt`). `--keys` = shape summary; `--pick` = one compact line per array item, and fields may be nested dot-paths — a whole list-blobs result reads in ONE call: `json <file> --pick=entry_key,data.name,data.stage,data.role`. An `N-M` path segment slices an array inclusively (`json <file> 14-16`). One plain invocation per Bash call — never a `for`-loop, never `$F`/`$i` variables (those halt the run on a prompt). |
+
+For payload commands (`←`), write the JSON to a scratchpad file with the Write
+tool, then pass that path as the trailing `<file>` argument
+(`node scripts/hiring-autopilot.mjs sms /path/to/sms.json`). **Never inline
+JSON into the command — no heredocs (`sms <<'EOF' …`), no quoted JSON args.**
+A `{"` anywhere in the command text trips Claude Code's injection detector
+("expansion obfuscation"), which prompts for approval even though the command
+prefix is allowlisted — and an unattended run halts there until a human
+answers. Stdin redirect (`< file.json`) also works, but the file argument is
+the standard. Run from the repo root with the relative path exactly as shown.
+
+**Never delete scratchpad files — no `rm`, no cleanup pass at the end of a
+run.** Deletes are not on the allowlist, so any `rm` halts the unattended run
+on a permission prompt (this has happened). Leftover payload files are
+harmless; reuse fixed names (`sms.json`, `patch.json`, `blob.json`) and
+overwrite them with the Write tool instead of accumulating uniquely-named
+files.
+
+**Never parse JSON with an inline interpreter — no `python3 -c`, no
+`node -e`.** Multi-line quoted scripts trip Claude Code's injection detector
+regardless of the allowlist, halting the unattended run on a permission
+prompt (this has happened too). When a blob is too big to read whole — or the
+harness saved an oversized tool result to a `tool-results/*.txt` file — use
+the `json` command above: `--keys` first to see the shape, then a `dot.path`
+or `--pick=…` to pull only what you need.
+
+**Never wrap the helper in shell constructs — no `for`/`while` loops, no
+`$VAR`, no `$(…)`, no backticks, no redirects.** Any of those breaks the
+allowlist prefix match or trips the injection detector, halting the run on a
+permission prompt (this has happened). Each Bash call is one plain
+`node scripts/hiring-autopilot.mjs …` invocation. To read several array
+items, use an `N-M` slice path (`json <file> 14-16`) or repeat plain calls —
+repetition is fine; cleverness prompts.
+
+A guard hook now enforces all of the above: any command that touches
+`hiring-autopilot.mjs` and contains `$`, backticks, a `for`/`while` loop,
+`rm`, or a newline is auto-denied with a corrective message. If a command of
+yours is denied, do not retry variations — re-read the denial reason and issue
+plain single-line calls.
+
+If the env file is missing or sign-in fails, the helper exits non-zero without
+leaking creds — STOP, do nothing else, report the failure (to Ari's phone if you
+can, else into the run log). The helper never prints the password or the token.
+
+- **Dry-run still applies in the skill, not the helper:** rule 2 redirects
+  candidate-bound texts to `config.ariPhone` — you decide the `to`, the helper
+  just sends what you give it.
+- **Calendar:** the Google Calendar connector. Everything books on the work
+  calendar (Ari's primary) — the van manager's copy of a field booking is the
+  SMS notification, not a calendar of his own (Ari, 2026-07-14).
+- **State:** `entries` table blobs, key `hire_auto_<applicationId>` (shape below).
+  Read-modify-write: always re-fetch a blob (`get-blob`) right before writing it.
+
+## Run order (every run)
+
+1. **Config + pause check** (rule 1).
+2. **Reply sweep:** for every active blob with `inbound[]` entries where
+   `processed: false` — handle each (see Replies below), mark `processed: true`.
+3. **New applicants:** `job_applications` where `status = 'new'` and no blob
+   exists → first apply the `config.rolesHandled` gate (skip excluded-role
+   applicants entirely — no blob, no status change, count them for the report)
+   → screen per `references/decision-rubric.md` → create blob, act.
+   **Dup-mint guard (2026-07-17, Raishawn got two invite texts):** before any
+   `invite`, select `sales_assessments` for this `application_id` — if a row
+   already exists, a previous run got there (maybe dying before its blob
+   write); reuse/renew that row's invite, never mint a second.
+   (invite = `hiring-autopilot.mjs invite <appId>` — it mints the
+   `sales_assessments` row exactly like the app (token + sha256 hash + position)
+   and returns the link; then `sms` the link with the template; or reject; or
+   judgment).
+   Role comes from `answers.__role` (`"canvasser"` = Field Marketer, absent =
+   closer); store it on the blob, score stage 1 with the matching bank
+   (`scoreApplication` picks it from the answers automatically), and create
+   field invites with `position: "Field Marketer"` so stage 2 serves the
+   field question bank.
+4. **Finished assessments:** blobs in `stage2_invited` whose assessment row is
+   `status = 'completed'` → decide per rubric → offer slots, or **queue** the
+   rejection (rejections never send the run they're decided — see Rejection
+   queue below). Write
+   `manager_decision` ('yes'/'no'/'strong_yes'...) and `override_reason`
+   (= your one-line reasoning) onto the `sales_assessments` row, and set
+   `job_applications.status` ('interview' or 'rejected') so the Hiring tab
+   always mirrors your calls.
+5. **Time-based work:** nudges due (per `config.chasePace` — default days 2
+   and 5 after the last stage-advancing text), unresponsive close-outs (the
+   pace's close-out day, default 7) — **every close-out and every sent
+   rejection ALSO patches `job_applications.status` to `'rejected'`** (Ari,
+   2026-07-22: a close IS the pass decision; the board settles the card
+   instead of asking him to tap Pass), delete calendar
+   holds unclaimed for >48h (rule 6's hold exception; log `holds_deleted` on
+   the blob), delete any stray `RELEASED` events older runs left behind,
+   **the booked-interview reminder ladder** — midpoint check-ins, day-before
+   reminders, morning-of confirmations (see Keeping booked interviews
+   alive), **queued rejections past their veto window** (send template 7,
+   stage → `rejected`), and **interview completions**: any `booked` or
+   `confirmed` booking whose slot end time has passed moves to `interviewed`
+   — set `background: { "status": "pending_order" }`, put the order-reminder
+   in every report until Ari marks it handled, and ask the no-show question
+   in the next report (see Cancellations, reschedules, no-shows).
+6. **8:30 run only:** send the morning report (format below). Other runs send
+   nothing to Ari unless something needs escalation urgently (a candidate
+   stuck with no valid next action).
+
+## State machine
+
+`applied → screened → stage2_invited → assessment_done → slots_offered →
+booked → confirmed → interviewed → done` — with exits to `rejected`,
+`unresponsive`, `escalated` from anywhere, plus `no_show` from
+booked/confirmed/interviewed. `confirmed` means the candidate affirmed a
+reminder (`booking.candidateConfirmedAt` set — never assume it).
+`interviewed` means the slot's end time passed; the background-check
+reminder lives there. `no_show` means Ari said they didn't show — see
+Cancellations, reschedules, no-shows. `done` means Ari
+recorded his post-interview decision in the app (hired/rejected — not your
+job, and background-check outcomes are his alone, rule 9).
+
+Blob shape (create with exactly these fields; extend `timeline` liberally):
+
+```json
+{ "stage": "screened", "applicationId": 123, "name": "Jane Doe", "phone": "7025550142",
+  "role": "closer",
+  "appliedAt": "2026-07-11", "assessmentId": null,
+  "timeline": [{ "at": "ISO", "event": "screened", "detail": "verdict Interview, invited to stage 2" }],
+  "outbound": [{ "at": "ISO", "kind": "stage2_invite", "body": "..." }],
+  "inbound": [{ "at": "ISO", "body": "...", "processed": true, "slotPick": null }],
+  "nudges": { "stage2": 0, "slots": 0 },
+  "slotOffer": null, "booking": null,
+  "decision": { "call": "advance", "reasoning": "one line", "at": "ISO" },
+  "queuedRejection": null, "background": null,
+  "closedReason": null }
+```
+
+`slotOffer`: `{ "offeredAt": "ISO", "slots": ["2026-07-14T14:00:00-07:00", ...3 items],
+"holdEventIds": ["...", "..."] }`. `booking`: `{ "slotIso": "...", "eventId": "...",
+"candidateConfirmedAt": null, "reminders": [], "morningOf": null }` — plus
+top-level `"rebookedOnce": false`, spent by the one cancel/no-show rebook.
+Old blobs carry `confirmedMorningOf`; superseded by `reminders` +
+`candidateConfirmedAt` — leave it where found, stop writing it.
+
+## Slots & calendar
+
+- Everything — holds and bookings, both roles — lives on **the work calendar
+  (Ari's primary)**. Bookable starts by role: **closers** use `config.slotTimes`
+  (default 10:30 AM and 11:00 AM), max `config.maxPerDay` (default 2) closer
+  interviews per day (count both holds and booked interviews — the day cap
+  governs even when `slotTimes` lists more start times). **Field candidates**
+  use `config.fieldSlotTimes` (default 2:00 PM, 5:30 PM, 6:00 PM — the van
+  manager's stated availability); every listed time is bookable each weekday
+  (the list IS his availability — field interviews don't count against
+  `maxPerDay`, that cap is Ari's). Both roles: **weekdays only**, 30 minutes,
+  ≥24 hours from now, ≤10 days out, and only when the calendar shows genuinely
+  free time there.
+- Offer = 3 slots on **different days** (prefer the earliest days available).
+  Create a hold event per offered slot: title `HOLD — interview offer: {name}`,
+  30 min. Text the offer (template 4) listing them as 1/2/3 with weekday,
+  month/day, and time.
+- Booking (candidate picked N): delete-the-other-way — convert slot N's hold
+  to `Interview — {name} (roofing sales)` — for field candidates
+  `Interview — {name} (field marketing)` — description = phone + link to the
+  Hiring tab + your one-line reasoning; delete the other two holds (rule 6's
+  hold exception — Ari, 2026-07-17: the old rename-to-`RELEASED` convention
+  cluttered his calendar; log `holds_deleted` in the blob timeline instead).
+  Send confirmation (template 5), set stage `booked`.
+- **Who interviews:** closers meet Ari; field candidates meet the van manager
+  (`config.vmInterviewer.name`) — the confirmation's "Ask for …" uses the
+  right name. His copy of the schedule is the booking text + morning list,
+  not a calendar.
+- **VM booking notification:** the moment a FIELD candidate's booking lands,
+  text `config.vmInterviewer.phone` the "VM booking notification" template —
+  candidate's name, the slot, and the report link
+  `https://app.nearmeroofingcompany.com/hiring/{applicationId}` (opens that
+  candidate's report in the app). Log it on the blob's `outbound` as kind
+  `vm_booking_notify` (idempotency rule 8 applies; it doesn't count against
+  the candidate's one-outbound-per-run). On interview mornings, also text
+  `config.vmInterviewer.phone` the day's field list (template in
+  templates.md). Skip both silently while `vmInterviewer.phone` is blank,
+  and note the gap in the report so Ari remembers to supply it. Dry-run
+  redirects VM texts to Ari like any other.
+- If the picked slot was taken between offer and reply (rare — holds prevent
+  it): apologize + fresh offer (template 4 with the apology opener).
+
+## Keeping booked interviews alive (Ari, 2026-07-21 — added after a no-show)
+
+A booking is not an outcome. Between "You're set" and the handshake the
+candidate hears from us on a ladder, and any affirmative reply upgrades
+`booked → confirmed`. Track every rung on the blob:
+`booking.reminders: [{ "kind": "...", "at": "ISO", "messageId": "..." }]` —
+idempotency reads this list, not vibes. All rungs respect the texting window
+(rule 3) and one-outbound-per-run; a rung due but out-of-window defers like
+any text.
+
+- **Midpoint check-in** — only when the booking→interview gap is ≥5 days:
+  due from 12:00 on the gap's middle day (round toward the interview),
+  template "Midpoint check-in". Skip entirely once `confirmed`.
+- **Day-before reminder** — due from 13:00 the day before; EVERY later
+  in-window run that finds it unsent sends it (a slept-through afternoon
+  must not mean silence — evening beats nothing). Skip only when the booking
+  itself was made <26h before the slot (the confirmation just covered it).
+  Unconfirmed candidates get the YES-ask variant; `confirmed` ones the plain
+  reminder, no ask.
+- **Morning-of** — due from window-open on interview day, ONLY while ≥45 min
+  remain before the slot start. Unconfirmed candidates get the YES-ask
+  variant. If a run finds <45 min left (or the start passed) with morning-of
+  unsent: do NOT text the candidate — set `booking.morningOf: "missed"` and
+  text Ari the internal "morning-of missed" escalation immediately,
+  out-of-cycle (he may want to call). (2026-07-21: the Mac slept 9:00–10:35,
+  Kyle's morning-of never sent, Ari found out by sitting there.)
+- **Confirmations** — any inbound affirmative while `booked` ("YES", "I'll
+  be there", a courtesy "see you tomorrow"): set
+  `booking.candidateConfirmedAt`, stage → `confirmed`, log. If the webhook
+  already answered or closed the thread, send nothing; otherwise send the
+  "Confirm ack" template. A confirmed candidate is never re-asked — later
+  rungs drop the YES-ask but still send (people forget; the reminder is the
+  point, the ask is the sensor).
+
+## Cancellations, reschedules, no-shows (Ari, 2026-07-21)
+
+**Candidate cancels or asks to move** — any inbound with clear
+can't-make-it / move-it intent while `booked`/`confirmed` (read it like a
+human; the webhook only tags kinds):
+
+1. Slot is today or tomorrow → escalate NOW, out-of-cycle: text Ari the
+   internal "cancellation" line — and for a field candidate, the "VM cancel
+   notification" to `vmInterviewer.phone` too. Nobody waits on a dead slot.
+2. Delete the interview event (rule 6, exception 2), log `booking_cancelled`
+   with the candidate's own words in the timeline, clear `booking`.
+3. Reply by intent. Reschedule-flavored → "Cancel ack + rebook offer", and
+   on a yes, ONE fresh 3-slot offer: set `rebookedOnce: true`, stage →
+   `slots_offered` (normal slot rules; the nudge cycle restarts, once).
+   Withdrawal-flavored ("found something else", "not interested") →
+   "Withdrawal close" template, stage → `rejected`,
+   `closedReason: "withdrew"`, no rejection template on top, report it.
+4. A cancellation when `rebookedOnce` is already true → warm close
+   ("Withdrawal close" voice), `closedReason: "cancelled_x2"`, report. Two
+   bookings, two cancels — done.
+
+**No-shows.** The pipeline can't see the office door, so slot-end still
+moves the blob to `interviewed` (run order step 5) — but the next report
+must ask: `{name} interviewed {Tue 10:30} — no-show? say "no-show {name}"`.
+When Ari says no-show (any session):
+
+- stage → `no_show`, set `noShowAt`, clear `background`, log.
+- If `rebookedOnce` is false and the thread isn't hostile: send the
+  "No-show rebook" template (ONE ever — idempotency kind `no_show_rebook`)
+  at the next allowed moment. A positive reply spends the one rebook
+  (`rebookedOnce: true`, fresh 3-slot offer). Silence past the chase pace's
+  first nudge day → close, `closedReason: "no_show"`, template 8 voice.
+- A no-show on a rebooked slot → close immediately, no text, report.
+- No-show events STAY on the calendar; only candidate-cancelled events are
+  deleted.
+
+**Human-owns-thread guard.** Before any automated candidate text, check
+`sms_messages` for a manual admin text (metadata kind `hiring_manual`) to
+this number newer than the autopilot's last outbound. If one exists, a
+human took the wheel: hold ALL automated texts to this candidate until the
+candidate replies or 12h pass, then resume — reading the manual exchange
+first for context and never contradicting it. (2026-07-21: Ari personally
+texted the no-show at 10:33; an autopilot rebook minutes later would have
+been two voices in one thread.)
+
+## Rejection queue — the 24-hour veto window
+
+A rejection you decide today is real tomorrow. When the rubric says reject:
+set `queuedRejection: { "decidedAt": "ISO", "sendAfter": "ISO + config.vetoHours
+(default 24h)", "vetoed": false }`, log the decision, and send nothing — even
+at `vetoHours: 0`, the send waits for the next run. The first run past
+`sendAfter` (inside the texting window) sends template 7 and closes the blob.
+Every morning report lists the queue — that's Ari's veto moment. If Ari vetoes
+(he'll tell Claude in any session, which flips `vetoed: true` and writes his
+instruction to `timeline`), treat the candidate as a fresh judgment call with
+Ari's input as decisive context. Dealbreaker rejections (no transportation, no
+evenings) queue like everything else — Ari has occasionally hired around a
+temporary car problem, and the window costs one day.
+
+## Background checks (post-interview, human-decided)
+
+The booking confirmation carries the one-line contingency notice — that's the
+only time a candidate hears about it from you. After the interview happens
+(`interviewed` stage), remind Ari in every report: "Order background check —
+{name} — via {config.bgProvider}" until he tells Claude it's ordered
+(`background.status: "ordered"`) and later cleared or flagged
+(`"cleared"` / `"review"`). `review` means Ari runs the FCRA adverse-action
+process himself (`references/background-check.md`); your only job then is to
+keep the candidate out of any further automated messaging. Never chase the
+candidate about consent forms or results — the provider and Ari own that.
+
+## Replies
+
+The webhook now replies instantly like a person (2026-07-20): it answers
+address / time / who / duration / what-to-bring questions straight from the
+booking + config, closes out courtesy texts ("thanks, see you Monday") warmly
+once, and only says "let me check and text you right back" when it truly
+can't answer. Each inbound entry carries `kind`
+(`slotPick|courtesy|question|statement`) and `answered` — coordinate with it:
+
+- `answered: true` → the candidate already got the factual answer. Mark
+  processed; send nothing more unless the pipeline owes a next step anyway.
+- `kind: "courtesy"` → mark processed, no text. The thread is closed; another
+  message would un-close it.
+- `kind: "question", answered: false` → the webhook promised "let me check."
+  Keep that promise FIRST and conversationally: open by answering the actual
+  question ("Yes — that's the spot…"), never by re-sending a full template
+  the candidate didn't ask for. Then the factual-answer rules below apply.
+- `slotPick` present (webhook parsed 1/2/3) → book as above.
+- Affirmative while `booked` ("YES", "see you then") → confirmation (see
+  Keeping booked interviews alive): stage → `confirmed`, ack only if the
+  webhook didn't already.
+- Can't-make-it / move-it intent while `booked`/`confirmed` → the
+  cancellation flow (see Cancellations, reschedules, no-shows). This beats
+  every other reply rule — a cancel buried in a courtesy text is still a
+  cancel.
+- Free text while `slots_offered` → read it like a human: a named day/time that
+  matches an offered slot = a pick; "none of these work" → one fresh offer with
+  3 new slots (counts as their nudge cycle restarting once, only once);
+  otherwise clarify once (template: restate the 3 options).
+- Questions you may answer factually from the templates (where, how long,
+  what to bring, parking, who they'll meet): answer with template 6 language,
+  filled from config (`interviewAddress`, `parkingNote`, `interviewerName`).
+  One factual answer per inbound message; if the same candidate immediately
+  asks a second question, answer it only if it's also on this list — anything
+  else escalates. When a question is HALF answerable (e.g. "where is it and
+  what's the pay range?"), answer the answerable half and use the template 9
+  holding line for the rest in the same text.
+- Pay/legal/benefits (rule 5) → holding line from template 9, escalate.
+- Anything hostile, spam, or clearly not the candidate → no reply, escalate.
+
+## Morning report (8:30 run, one SMS to Ari)
+
+Send to `config.ariPhone`; when live (`dryRun` false), send the identical
+report to each number in `config.reportCc` too. If `rolesHandled` excluded
+applicants this cycle, add a line: `Left for you: {n} {role} applicants`.
+
+```
+🤖 Hiring — {Mon Jul 14}
+CLOSERS | New: {n} → {advanced a, rejected r, judgment j}   ← then the same
+FIELD   | New: {n} → …                                        lines per role;
+                                                              omit an empty role
+{first-name}: {one-line call + reasoning}   ← one line per judgment call only
+Assessments done: {n} → {booked b, rejected r}
+Booked: {Name — Tue 10:30}, ...
+TODAY: {Name 10:30 ✓}, {Name 11:00 ⚠unconfirmed} | none   ← ✓ = replied YES
+No-show? {Name} interviewed {Mon 10:30} — say "no-show {Name}"   ← omit if none
+Cancelled: {Name — was Wed 5:30, rebooking}   ← omit if none
+Reject queue: {Name} — sends after {4:30 PM today} (tell Claude "veto {name}" to stop it) | none
+BG checks: order for {Name} via {provider} | awaiting results: {Name} | none
+Chasing: {n} ({furthest: name/stage})
+Invoices: {posted} posted · {flagged} need a job · {queued} queued   ← from the invoice-clerk
+                                                                        skill when it runs in the same
+                                                                        session; omit when all zeros
+⚠️ {escalations, one line each} | none
+```
+
+Keep it under ~1200 characters — details live in the blobs; Ari can ask you
+for any candidate's full story.
+
+## Errors
+
+Calendar unreachable → skip slot offers this run, retry next, report if it
+persists a full day. Hold delete blocked or failed → rename the event to
+`RELEASED` (update is always allowed) and move on; a later run's sweep
+deletes it. Never let a stuck delete stall the run. SMS failure → retry next run; 2 consecutive failures for
+one candidate → escalate. Unparseable situation → do the safe smaller action
+(usually: nothing + escalate). A failed run loses nothing — state is in blobs;
+the next run picks up exactly where things stand. **SMS 429/timeout: the
+helper retries in the background — treat the send as PENDING, log it on the
+blob with a pending marker, and verify against `sms_messages` next run.
+Never re-mint or re-send on an apparent failure** (2026-07-17: a 429'd invite
+retried itself AND got re-minted — Raishawn was double-texted).
+
+Skipped scheduled runs (the Mac was asleep) are a real failure mode — Jul 17
+they stalled a decision two days; Jul 21 they ate a no-show's morning-of. A
+run that wakes past a due reminder sends what's still useful (day-before),
+escalates what isn't (morning-of at <45 min), and the next report notes runs
+were down so Ari knows to keep the Mac awake.
+
+## References
+
+- `references/templates.md` — the nine message templates. Use them verbatim,
+  filling {placeholders}. Consistent voice is part of the brand.
+- `references/decision-rubric.md` — decision rails + worked judgment examples.
+  Read it before every screening/decision phase, not from memory.

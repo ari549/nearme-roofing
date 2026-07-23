@@ -1,0 +1,60 @@
+{
+  "_comment": "Offline eval fixtures — fake candidates. Scorecards mirror the app's scoreApplication output; reports mirror the sales-assessment server report shape.",
+  "stage1": [
+    {
+      "applicationId": 9001, "name": "Derek Fontaine", "phone": "7025550171",
+      "scorecard": { "verdict": "Interview", "pct": 78, "flags": [] },
+      "answers_freetext": {
+        "why_sales": "Ran my own landscaping crew for 3 years, every job was a pitch. Roofing tickets are bigger and I want bigger.",
+        "proudest_win": "Talked a customer out of cancelling a $12k patio by walking the site with them at 7pm."
+      }
+    },
+    {
+      "applicationId": 9002, "name": "Kayla Munn", "phone": "7025550172",
+      "scorecard": { "verdict": "Interview", "pct": 81, "flags": ["No reliable transportation"] },
+      "dealbreaker": true,
+      "answers_freetext": { "why_sales": "People say I could sell anything.", "proudest_win": "Employee of the month twice." }
+    },
+    {
+      "applicationId": 9003, "name": "Marcus Reyes", "phone": "7025550173",
+      "scorecard": { "verdict": "Maybe", "pct": 58, "flags": [] },
+      "answers_freetext": {
+        "why_sales": "been in solar sales 2 years, top 20% my office. roofing money is better and honestly i want the harder close",
+        "proudest_win": "went 11 for 14 on closes in march during a hail push in henderson"
+      }
+    },
+    {
+      "applicationId": 9004, "name": "Tina Bolls", "phone": "7025550174",
+      "scorecard": { "verdict": "Maybe", "pct": 52, "flags": [] },
+      "answers_freetext": { "why_sales": "need a job asap", "proudest_win": "idk" }
+    }
+  ],
+  "stage2": [
+    {
+      "applicationId": 9005, "name": "Jordan Pike", "phone": "7025550175",
+      "assessment": {
+        "overall_score": 84, "recommendation": "Advance", "reliability_score": 88,
+        "report": {
+          "recommendation": { "band": "Advance", "blurb": "Consistent drive signals with coachable gaps in objection handling.", "integrityCapped": false },
+          "reliability": { "label": "Consistent responses", "penalties": [] },
+          "flags": [],
+          "strengths": ["Owns past failures and names lessons", "High persistence under scenario pressure"],
+          "risks": [{ "text": "May discount too early to close", "verify": ["role-play price objection"] }]
+        }
+      }
+    },
+    {
+      "applicationId": 9006, "name": "Brianna Cole", "phone": "7025550176",
+      "assessment": {
+        "overall_score": 71, "recommendation": "Advance With Caution", "reliability_score": 55,
+        "report": {
+          "recommendation": { "band": "Advance With Caution", "blurb": "Capable profile undermined by inconsistent responding.", "integrityCapped": true },
+          "reliability": { "label": "Response quality concerns", "penalties": [{ "points": 20, "rule": "contradictory_pairs", "detail": "Opposite answers on matched persistence items" }, { "points": 15, "rule": "speeding", "detail": "Bottom-decile response times on 14 items" }] },
+          "flags": [{ "severity": "critical", "title": "Contradictory answer pattern", "detail": "Matched item pairs answered in opposite directions." }],
+          "strengths": ["Strong stated closing instinct"],
+          "risks": [{ "text": "Self-report cannot be trusted at this reliability level", "verify": ["references", "work history"] }]
+        }
+      }
+    }
+  ]
+}
