@@ -32,12 +32,14 @@ Slots:
 
 ## 4 · Slot offer (apology opener only after a lost slot)
 
-> {Ah — that one just got taken. Fresh options: | {first}! We liked what we
-> saw — come meet us in person. Reply with a number:}
+> {Ah — that one just got taken. Fresh options: | Hi {first}, thanks for
+> applying! We'd like to invite you for an in-person interview at our
+> Redmond location. Here are a few options — reply with a number and let me
+> know what works:}
 > 1) {Tue, Jul 14 — 10:30 AM}
 > 2) {Wed, Jul 15 — 11:00 AM}
 > 3) {Fri, Jul 17 — 10:30 AM}
-> About 30 min, at our office.
+> About 30 min.
 
 ## 5 · Booking confirmation
 
