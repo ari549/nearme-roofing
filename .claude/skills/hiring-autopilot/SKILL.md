@@ -390,25 +390,43 @@ candidate about consent forms or results — the provider and Ari own that.
 
 ## Replies
 
-The webhook now replies instantly like a person (2026-07-20): it answers
-address / time / who / duration / what-to-bring questions straight from the
-booking + config, closes out courtesy texts ("thanks, see you Monday") warmly
-once, and only says "let me check and text you right back" when it truly
-can't answer. Each inbound entry carries `kind`
-(`slotPick|courtesy|question|statement`) and `answered` — coordinate with it:
+The webhook speaks ONLY when it can complete the exchange itself (2026-07-29
+audit — the old catch-all acks, "Got it, X — I'll take a look and text you
+back shortly" / "Good question — let me check and text you right back", fired
+on YES replies, cancellations, withdrawals, even iMessage tapbacks, and
+promised follow-ups that sometimes never came; they're gone). It answers
+address / time / who / duration / what-to-bring from booking + config, sends
+the template-9 holding line for pay-shaped questions, acks slot picks, closes
+courtesy texts warmly once, and replies "Locked in — see you {slot}" to an
+affirmative while booked. Everything else — cancels, withdrawals, statements,
+questions it can't answer — gets NO instant reply: **your reply is the first
+one the candidate gets, so send it this run and open by addressing what they
+actually said**, never with a template they didn't ask for. Each inbound
+entry carries `kind` (`slotPick|courtesy|question|statement|confirm`) and
+`answered` — coordinate with it:
 
-- `answered: true` → the candidate already got the factual answer. Mark
-  processed; send nothing more unless the pipeline owes a next step anyway.
+- `answered: true` → the candidate already got the factual answer (or the
+  pay holding line — still escalate pay per rule 5, just don't re-text).
+  Mark processed; send nothing more unless the pipeline owes a next step.
 - `kind: "courtesy"` → mark processed, no text. The thread is closed; another
-  message would un-close it.
-- `kind: "question", answered: false` → the webhook promised "let me check."
-  Keep that promise FIRST and conversationally: open by answering the actual
-  question ("Yes — that's the spot…"), never by re-sending a full template
-  the candidate didn't ask for. Then the factual-answer rules below apply.
+  message would un-close it. Reactions/tapbacks ("Liked "…"") also arrive as
+  body-less courtesy — never reply to one.
+- `kind: "question", answered: false` → the webhook stayed silent; yours is
+  the FIRST response. Answer conversationally, this run ("Yes — that's the
+  spot…"), never by re-sending a full template the candidate didn't ask for.
+  Then the factual-answer rules below apply.
+- `kind: "statement"` → the webhook stayed silent. If it asks for something
+  or changes plans (availability shift, apology, rebook plea), reply like a
+  human or run the matching flow this run. A statement pressing for a hiring
+  decision, or anything only Ari can answer → escalate out-of-cycle NOW
+  (2026-07-28: a candidate's accept-by-today text sat while Ari found it
+  himself). Pure FYI → mark processed, nothing.
 - `slotPick` present (webhook parsed 1/2/3) → book as above.
-- Affirmative while `booked` ("YES", "see you then") → confirmation (see
-  Keeping booked interviews alive): stage → `confirmed`, ack only if the
-  webhook didn't already.
+- `kind: "confirm"` (affirmative) while `booked` → stage → `confirmed`,
+  `candidateConfirmedAt` set (see Keeping booked interviews alive); the
+  webhook already sent the locked-in ack when `answered: true` — send the
+  Confirm-ack template only when `answered: false` (a guard silenced it).
+  Not booked → it's a yes to whatever you last asked; act on that.
 - Can't-make-it / move-it intent while `booked`/`confirmed` → the
   cancellation flow (see Cancellations, reschedules, no-shows). This beats
   every other reply rule — a cancel buried in a courtesy text is still a
