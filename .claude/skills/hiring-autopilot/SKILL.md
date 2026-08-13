@@ -200,7 +200,13 @@ can, else into the run log). The helper never prints the password or the token.
    `confirmed` booking whose slot end time has passed moves to `interviewed`
    — set `background: { "status": "pending_order" }`, put the order-reminder
    in every report until Ari marks it handled, and ask the no-show question
-   in the next report (see Cancellations, reschedules, no-shows).
+   in the next report (see Cancellations, reschedules, no-shows). **NEVER
+   set `attendedAt` on this transition** — that field means the office
+   confirmed the candidate showed, and only the office writes it (the
+   Hiring board's "✓ Showed up" button; its "✕ No-show" sets `no_show`).
+   The board shows those buttons exactly while stage is `interviewed` with
+   no `attendedAt` — a machine-stamped `attendedAt` hides them and told
+   Ari a no-show had attended (Lopez, 2026-08-12).
 6. **8:30 run only:** send the morning report (format below). Other runs send
    nothing to Ari unless something needs escalation urgently (a candidate
    stuck with no valid next action).
@@ -339,8 +345,10 @@ human; the webhook only tags kinds):
    bookings, two cancels — done.
 
 **No-shows.** The pipeline can't see the office door, so slot-end still
-moves the blob to `interviewed` (run order step 5) — but the next report
-must ask: `{name} interviewed {Tue 10:30} — no-show? say "no-show {name}"`.
+moves the blob to `interviewed` (run order step 5) — with `attendedAt`
+UNSET, so the Hiring board keeps asking "did they show?" — and the next
+report must ask too: `{name} interviewed {Tue 10:30} — no-show? say
+"no-show {name}"`. Ari answers on the board (✓/✕ buttons) or by saying it.
 When Ari says no-show (any session):
 
 - stage → `no_show`, set `noShowAt`, clear `background`, log.
