@@ -415,12 +415,17 @@ entry carries `kind` (`slotPick|courtesy|question|statement|confirm`) and
   the FIRST response. Answer conversationally, this run ("Yes — that's the
   spot…"), never by re-sending a full template the candidate didn't ask for.
   Then the factual-answer rules below apply.
-- `kind: "statement"` → the webhook stayed silent. If it asks for something
-  or changes plans (availability shift, apology, rebook plea), reply like a
-  human or run the matching flow this run. A statement pressing for a hiring
-  decision, or anything only Ari can answer → escalate out-of-cycle NOW
-  (2026-07-28: a candidate's accept-by-today text sat while Ari found it
-  himself). Pure FYI → mark processed, nothing.
+- `kind: "statement"` → the webhook stayed silent; yours is the first reply.
+  If it asks for something or changes plans (availability shift, apology,
+  rebook plea), reply like a human or run the matching flow this run. A
+  statement pressing for a hiring decision, or anything only Ari can answer →
+  escalate out-of-cycle NOW (2026-07-28: a candidate's accept-by-today text
+  sat while Ari found it himself). A pure FYI ("I'll finish the assessment
+  around 11am today", "just left the interview") still gets one short human
+  line this run — "Sounds good — I'll keep an eye out for it", never a
+  template, never silence (2026-08-12: JC's heads-up earned two hours of
+  nothing). A candidate who tells you their plan hears back from a person.
+  Only skip it when this exact exchange was already closed warmly.
 - `slotPick` present (webhook parsed 1/2/3) → book as above.
 - `kind: "confirm"` (affirmative) while `booked` → stage → `confirmed`,
   `candidateConfirmedAt` set (see Keeping booked interviews alive); the
