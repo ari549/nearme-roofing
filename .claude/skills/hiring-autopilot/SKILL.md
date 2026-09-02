@@ -160,6 +160,8 @@ can, else into the run log). The helper never prints the password or the token.
 1. **Config + pause check** (rule 1).
 2. **Reply sweep:** for every active blob with `inbound[]` entries where
    `processed: false` — handle each (see Replies below), mark `processed: true`.
+   Closed-out blobs (`unresponsive`) with an unprocessed reply are part of
+   this sweep too — see Second chance after a close-out.
 3. **New applicants:** `job_applications` where `status = 'new'` and no blob
    exists → first apply the `config.rolesHandled` gate (skip excluded-role
    applicants entirely — no blob, no status change, count them for the report)
@@ -194,8 +196,10 @@ can, else into the run log). The helper never prints the password or the token.
    holds unclaimed for >48h (rule 6's hold exception; log `holds_deleted` on
    the blob), delete any stray `RELEASED` events older runs left behind,
    **the booked-interview reminder ladder** — midpoint check-ins, day-before
-   reminders, morning-of confirmations (see Keeping booked interviews
-   alive), **queued rejections past their veto window** (send template 7,
+   reminders, morning-of confirmations, the unconfirmed heads-up to Ari (see
+   Keeping booked interviews alive), **hold check-ins** for candidates
+   parked on `waitingUntil` (see Not local yet), **queued rejections past
+   their veto window** (send template 7,
    stage → `rejected`), and **interview completions**: any `booked` or
    `confirmed` booking whose slot end time has passed moves to `interviewed`
    — set `background: { "status": "pending_order" }`, put the order-reminder
@@ -247,6 +251,21 @@ top-level `"rebookedOnce": false`, spent by the one cancel/no-show rebook.
 Old blobs carry `confirmedMorningOf`; superseded by `reminders` +
 `candidateConfirmedAt` — leave it where found, stop writing it.
 
+Fields added 2026-09-02 (audit), all optional, all read by the Hiring board:
+
+- `flagForReport` (string | null) — a question only Ari can answer, in one
+  or two sentences ending with the exact words he can say back ("say
+  \"zoom sharon\" or \"in person sharon\""). While it is set the board files
+  the card under **Your move** whatever the stage; clear it (null) the
+  moment the question is resolved. See Parking a question on Ari.
+- `reopenedOnce` (bool) — spent by the one automatic reopen after a
+  close-out (Second chance after a close-out).
+- `logisticsCheck` ({ askedAt, answer, resolvedAt }) — the Local check
+  exchange, so it is asked once.
+- `waitingUntil` (YYYY-MM-DD) — candidate is not local until this date;
+  stage stays `assessment_done`, the board shows "holding until", one
+  check-in text goes out on the date (Not local yet).
+
 ## Slots & calendar
 
 - Everything — holds and bookings, both roles — lives on **the work calendar
@@ -260,6 +279,16 @@ Old blobs carry `confirmedMorningOf`; superseded by `reminders` +
   `maxPerDay`, that cap is Ari's). Both roles: **weekdays only**, 30 minutes,
   ≥24 hours from now, ≤10 days out, and only when the calendar shows genuinely
   free time there.
+- **Local check first (2026-09-02 audit).** Before the first slot offer,
+  look at stage 1: `q_local` / `q_local_f` = `moving`, a blank city, or free
+  text that mentions relocating / moving here / living out of state → do NOT
+  offer slots yet. Send the "Local check" template once (`logisticsCheck.askedAt`),
+  stage stays `assessment_done`. Read the reply like a human: here now, or a
+  date inside the 10-day slot window → offer slots as normal (on or after
+  that date); a later date → Not local yet (below). Silence follows the
+  normal chase pace (nudge with the same question, then close-out). Four of
+  the seven candidates parked on Ari in August were relocation cases the
+  application had already flagged.
 - Offer = 3 slots on **different days** (prefer the earliest days available).
   Create a hold event per offered slot: title `HOLD — interview offer: {name}`,
   30 min. Text the offer (template 4) listing them as 1/2/3 with weekday,
@@ -308,13 +337,27 @@ any text.
   itself was made <26h before the slot (the confirmation just covered it).
   Unconfirmed candidates get the YES-ask variant; `confirmed` ones the plain
   reminder, no ask.
-- **Morning-of** — due from window-open on interview day, ONLY while ≥45 min
-  remain before the slot start. Unconfirmed candidates get the YES-ask
-  variant. If a run finds <45 min left (or the start passed) with morning-of
-  unsent: do NOT text the candidate — set `booking.morningOf: "missed"` and
-  text Ari the internal "morning-of missed" escalation immediately,
-  out-of-cycle (he may want to call). (2026-07-21: the Mac slept 9:00–10:35,
-  Kyle's morning-of never sent, Ari found out by sitting there.)
+- **Morning-of** — due from **8:30** on interview day (an explicit exception
+  to the 9:00 texting floor: a same-morning reminder for a 10:30 interview is
+  not a night text — the 8:45 run sends it with room to spare), ONLY while
+  **≥30 min** remain before the slot start. Unconfirmed candidates get the
+  YES-ask variant. If a run finds <30 min left (or the start passed) with
+  morning-of unsent: do NOT text the candidate — set `booking.morningOf:
+  "missed"` and text Ari the internal "morning-of missed" escalation
+  immediately, out-of-cycle (he may want to call). (2026-07-21: the Mac
+  slept 9:00–10:35, Kyle's morning-of never sent, Ari found out by sitting
+  there. 2026-09-02 audit: the cloud run lands 9:46–9:51, which the old
+  45-min floor turned into ten "missed" escalations for 10:30 slots — every
+  one a text asking Ari to go call the candidate himself.)
+- **Unconfirmed heads-up (internal)** — at the last run ≥30 min before the
+  slot (for a 10:30 that is the 9:45 run; for a 5:30 PM field slot the 4:45),
+  if `booking.candidateConfirmedAt` is still unset, text Ari the
+  "Unconfirmed heads-up" template — and the van manager too for a field
+  interview. Once per booking: record it in `booking.reminders` as kind
+  `unconfirmed_alert`. It does not count against the candidate's
+  one-outbound-per-run (it is internal). Why: of 29 bookings with a known
+  outcome, candidates who never replied YES no-showed 8 times in 10;
+  confirmed candidates showed 15 of 19. Nobody was warned in time to call.
 - **Confirmations** — any inbound affirmative while `booked` ("YES", "I'll
   be there", a courtesy "see you tomorrow"): set
   `booking.candidateConfirmedAt`, stage → `confirmed`, log. If the webhook
@@ -369,6 +412,74 @@ candidate replies or 12h pass, then resume — reading the manual exchange
 first for context and never contradicting it. (2026-07-21: Ari personally
 texted the no-show at 10:33; an autopilot rebook minutes later would have
 been two voices in one thread.)
+
+## Second chance after a close-out (2026-09-02 audit)
+
+The close-out text is the most effective nudge we send: two candidates
+replied within an hour of it (hospital, a week of salmonella) — and then sat
+two weeks while a "reopen?" text to Ari went unanswered. Do not park this on
+him. A blob in `unresponsive` whose candidate replies within **7 days** of
+the close-out with intent to continue (an apology plus "still interested",
+"can I still do it", a reason for the silence, a slot pick) is reopened once,
+automatically:
+
+- set `reopenedOnce: true`, log `reopened` with their words;
+- stage back to where they were: `stage2_invited` (the same assessment link
+  if not expired, else renew/re-mint via `invite` — dup-mint guard applies)
+  or `slots_offered` (a fresh 3-slot offer this run, normal rules);
+- patch `job_applications.status` back (`'new'` for an assessment reopen,
+  `'interview'` for a slots reopen) so the board un-settles the card;
+- reply with the matching "Reopen ack" template, then continue the normal
+  chase pace from today; report it ("Reopened: {name} — {reason}").
+
+A withdrawal or a bare courtesy ("thanks anyway") is not a reopen — warm
+close only. If `reopenedOnce` is already true, or the reply is later than 7
+days, answer warmly once ("Door's open — text here if timing changes") and
+leave the file closed. Never reopen a `rejected` blob this way — that was a
+decision, not a lapse.
+
+## Not local yet, and video-interview requests (2026-09-02 audit)
+
+Interviews are **in person at the Redmond office** unless Ari says
+otherwise for a named candidate. That policy is yours to state; only the
+exception is his. When a candidate asks for a video or phone interview, or
+answers the Local check with a date past the slot window:
+
+1. Reply this run with the "In-person only" template (video request) or the
+   "Hold ack" template (a date). Never leave the request unanswered.
+2. If they gave a date (or a rough one — "end of September" = the last day
+   of that month), set `waitingUntil` and keep stage `assessment_done`.
+   Delete any holds for expired offers. The board shows "holding until".
+3. On `waitingUntil` (first in-window run that day or later): send the "Hold
+   check-in" template once, then the normal chase pace (nudge, close-out
+   `closedReason: "never_arrived"`). A reply with a new date can extend
+   `waitingUntil` once; a second extension closes warmly instead.
+4. Park the question on Ari exactly once (below) so he can override with
+   "zoom {name}" — his say-so books a normal slot with `booking.remote:
+   true`, the calendar title "Interview (video) — {name}", the
+   confirmation's address line replaced by "by video — you'll get the link
+   by text before the call", and a "Send {name} the video link" line in every
+   report until the slot passes.
+
+## Parking a question on Ari (2026-09-02 audit)
+
+Ari has not texted the pipeline since April; SMS and push escalations are a
+one-way channel. Seven candidates sat one to three weeks in August on
+questions he never saw. The durable channel is the **Hiring board**: a blob
+with `flagForReport` set files under **Your move** with the note on the
+card, whatever its stage.
+
+- When only Ari can decide: write `flagForReport` (one or two sentences,
+  ending with the exact words he can say back), send the escalation text
+  **once**, and carry a one-line "Parked on you" entry in every morning
+  report. Do not re-send the SMS on later runs for the same question.
+- Clear `flagForReport` (null) the moment it is resolved — by Ari's word,
+  by the candidate's own next move, or by a close-out — so the card leaves
+  Your move. A stale note is a lie on the board.
+- Ari may answer without texting Claude at all: a manual text to the
+  candidate from the board (the human-owns-thread guard applies), or a tap on
+  Interview / Hired / Pass. Read those as his answer on the next run and
+  clear the flag.
 
 ## Rejection queue — the 24-hour veto window
 
@@ -482,6 +593,8 @@ Chasing: {n} ({furthest: name/stage})
 Invoices: {posted} posted · {flagged} need a job · {queued} queued   ← from the invoice-clerk
                                                                         skill when it runs in the same
                                                                         session; omit when all zeros
+Parked on you: {Name — zoom or in person?}, ... | none   ← every open flagForReport, one line each
+Reopened: {Name — was sick, back in the assessment}   ← omit if none
 ⚠️ {escalations, one line each} | none
 ```
 
@@ -505,7 +618,7 @@ retried itself AND got re-minted — Raishawn was double-texted).
 Skipped scheduled runs (the Mac was asleep) are a real failure mode — Jul 17
 they stalled a decision two days; Jul 21 they ate a no-show's morning-of. A
 run that wakes past a due reminder sends what's still useful (day-before),
-escalates what isn't (morning-of at <45 min), and the next report notes runs
+escalates what isn't (morning-of at <30 min), and the next report notes runs
 were down so Ari knows to keep the Mac awake.
 
 ## References

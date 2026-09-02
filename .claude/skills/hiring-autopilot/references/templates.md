@@ -8,14 +8,14 @@ prefix `[DRY RUN → {first}] ` and send to Ari instead.
 ## 1 · Stage-2 invite (screening advanced them)
 
 > Hi {first}, it's NearMe Roofing — good news, you're moving forward. Next
-> step is a quick assessment, about 12 min on your phone: {link}
+> step is a quick assessment, about 15 min on your phone: {link}
 
 (The app's manual invite button sends the same copy — keep them identical.)
 
 ## 2 · Nudge 1 — day 2
 
 Assessment:
-> Hey {first}, your assessment's still waiting — about 12 min. We're setting
+> Hey {first}, your assessment's still waiting — about 15 min. We're setting
 > up interviews this week: {link}
 
 Slots:
@@ -75,7 +75,7 @@ Slots:
 
 Unconfirmed:
 > Hey {first} — seeing you tomorrow, {Wed, Jul 22 — 11:00 AM}, at
-> {address}. Reply YES to lock it in, or tell me if anything's changed.
+> {address}. Reply YES to keep your spot, or tell me if anything's changed.
 
 Confirmed:
 > See you tomorrow, {first} — {11:00 AM} at {address}. Anything changes,
@@ -131,7 +131,45 @@ Cancellation with a slot today/tomorrow:
 > ⚠ Hiring: {name} cancelled {today's 10:30 AM} interview. Calendar
 > cleared.{ Offering new times. |}
 
-Morning-of missed (run woke <45 min before the slot, or after it):
+Morning-of missed (run woke <30 min before the slot, or after it):
 > ⚠ Hiring: {name}'s {10:30 AM} interview — morning-of reminder never sent
 > (runs were down). {Confirmed ✓|Never confirmed} — consider a call:
 > {phone}.
+
+## Unconfirmed heads-up (internal — to Ari, and to config.vmInterviewer.phone for a field interview; the last run ≥30 min before the slot)
+
+> ⚠ Hiring: {name}'s {10:30 AM} interview — never confirmed (no YES to any
+> reminder). 8 of 10 unconfirmed candidates so far didn't show. Worth a
+> call: {phone}.
+
+## Reopen ack (a closed-out candidate replied within 7 days wanting back in — their one reopen)
+
+Assessment still waiting:
+> No problem, {first} — thanks for reaching out. Your assessment link still
+> works whenever you're ready: {link}
+
+Picking a time:
+> No problem, {first} — glad you reached out. Fresh interview times coming
+> in a sec.
+
+## Local check (before any slot offer when stage 1 said "just moving here", the city is blank, or the free text mentions relocating)
+
+> Hi {first}, it's NearMe Roofing — quick one before I send interview times:
+> interviews are in person at our Redmond office. Are you in the area now,
+> or when will you be?
+
+## In-person only (a request for a video / phone interview)
+
+> Interviews here are in person at our Redmond office — that part's firm.
+> If you'll be in the area, tell me roughly when and I'll line up times
+> for then.
+
+## Hold ack (they named a date past the slot window)
+
+> Sounds good, {first} — I'll check back around {Sep 15}. If it changes,
+> text here anytime.
+
+## Hold check-in (once, on `waitingUntil`)
+
+> Hey {first}, NearMe Roofing — checking in like I said. In the area yet?
+> Reply and I'll send interview times.

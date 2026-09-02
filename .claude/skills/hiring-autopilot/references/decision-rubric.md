@@ -49,6 +49,17 @@ Background-check outcomes are never a rubric input: they belong to Ari alone
 Always write `manager_decision` + `override_reason` (your one-line reasoning)
 to the assessment row — the Hiring tab must show why.
 
+## Logistics rail — before any slot offer (2026-09-02 audit)
+
+Stage 1 already tells you when a candidate is not here yet: `q_local` /
+`q_local_f` = `moving` (0 points, no flag — easy to miss), a blank city, or
+free text about relocating. Three of the four relocation cases that stalled
+in August had picked "Just moving here". Treat that answer as a gate, not a
+score: pass the assessment normally, then run the Local check (SKILL.md →
+Slots & calendar) before the first slot offer. Interviews are in person in
+Redmond; the candidate hears that from you, not from a slot list they can't
+use.
+
 ## Judgment calls
 
 Read their actual words — free-text answers, transcript answers in the report.
