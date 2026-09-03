@@ -47,7 +47,10 @@ Background-check outcomes are never a rubric input: they belong to Ari alone
 | Band `Advance With Caution`, any critical flag, or reliability < 70 | **Judgment call** |
 
 Always write `manager_decision` + `override_reason` (your one-line reasoning)
-to the assessment row — the Hiring tab must show why.
+to the assessment row — the Hiring tab must show why. `manager_decision` is
+EXACTLY one of `strong_yes` | `yes` | `maybe` | `no` | `strong_no`; any other
+word (`book`, `advance`, `reject`) renders as "no decision yet" and hides
+your reasoning from Ari.
 
 ## Logistics rail — before any slot offer (2026-09-02 audit)
 

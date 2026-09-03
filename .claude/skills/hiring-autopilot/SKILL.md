@@ -160,8 +160,12 @@ can, else into the run log). The helper never prints the password or the token.
 1. **Config + pause check** (rule 1).
 2. **Reply sweep:** for every active blob with `inbound[]` entries where
    `processed: false` — handle each (see Replies below), mark `processed: true`.
-   Closed-out blobs (`unresponsive`) with an unprocessed reply are part of
-   this sweep too — see Second chance after a close-out.
+   Closed-out blobs (`unresponsive`) are part of this sweep too — the
+   webhook logs their replies like anyone else's (fixed 2026-09-03; before
+   that it dropped them, so the second-chance rule below could never fire) and
+   stays silent, so YOUR reply is the only one they get. Also check each such
+   blob's `sales_assessments` row: a status of `completed` after the close-out
+   is a second chance too, with no reply needed.
 3. **New applicants:** `job_applications` where `status = 'new'` and no blob
    exists → first apply the `config.rolesHandled` gate (skip excluded-role
    applicants entirely — no blob, no status change, count them for the report)
@@ -183,8 +187,13 @@ can, else into the run log). The helper never prints the password or the token.
    `status = 'completed'` → decide per rubric → offer slots, or **queue** the
    rejection (rejections never send the run they're decided — see Rejection
    queue below). Write
-   `manager_decision` ('yes'/'no'/'strong_yes'...) and `override_reason`
-   (= your one-line reasoning) onto the `sales_assessments` row, and set
+   `manager_decision` — EXACTLY one of the app's five values, never another
+   word: `strong_yes` (Book on a Strong Sales Potential band), `yes` (any
+   other Book), `maybe` (a judgment call you did not resolve this run), `no`
+   (any reject, queued or sent), `strong_no` (Ari's word only). Anything else
+   — `book`, `advance`, `reject` — used to read as "no decision yet" on the
+   Hiring tab, blanking the reasoning on 10 candidates the autopilot had
+   already booked (2026-09-03 audit). Write `override_reason`
    `job_applications.status` ('interview' or 'rejected') so the Hiring tab
    always mirrors your calls.
 5. **Time-based work:** nudges due (per `config.chasePace` — default days 2
@@ -264,7 +273,11 @@ Fields added 2026-09-02 (audit), all optional, all read by the Hiring board:
   exchange, so it is asked once.
 - `waitingUntil` (YYYY-MM-DD) — candidate is not local until this date;
   stage stays `assessment_done`, the board shows "holding until", one
-  check-in text goes out on the date (Not local yet).
+  check-in text goes out on the date (Not local yet). `waitingExtended`
+  (bool) marks the one allowed extension.
+- `nudges` also carries `local` and `hold` counters for those two ladders.
+- `contactIssue` (string) — a send the carrier rejected outright. Always
+  paired with `flagForReport` so the card reaches Ari (see Errors).
 
 ## Slots & calendar
 
@@ -285,9 +298,13 @@ Fields added 2026-09-02 (audit), all optional, all read by the Hiring board:
   offer slots yet. Send the "Local check" template once (`logisticsCheck.askedAt`),
   stage stays `assessment_done`. Read the reply like a human: here now, or a
   date inside the 10-day slot window → offer slots as normal (on or after
-  that date); a later date → Not local yet (below). Silence follows the
-  normal chase pace (nudge with the same question, then close-out). Four of
-  the seven candidates parked on Ari in August were relocation cases the
+  that date); a later date → Not local yet (below). Name every text in this
+  ladder so rule 8 can see it: the first ask is outbound kind `local_check`,
+  silence gets `local_nudge1` / `local_nudge2` on the chase pace's nudge days
+  (same wording — the "Local check nudge" template — counted in
+  `nudges.local`), and the close-out day sends template 8 with stage →
+  `unresponsive`, `closedReason: "unresponsive_local_check"`. Four of the
+  seven candidates parked on Ari in August were relocation cases the
   application had already flagged.
 - Offer = 3 slots on **different days** (prefer the earliest days available).
   Create a hold event per offered slot: title `HOLD — interview offer: {name}`,
@@ -395,9 +412,13 @@ report must ask too: `{name} interviewed {Tue 10:30} — no-show? say
 When Ari says no-show (any session):
 
 - stage → `no_show`, set `noShowAt`, clear `background`, log.
-- If `rebookedOnce` is false and the thread isn't hostile: send the
-  "No-show rebook" template (ONE ever — idempotency kind `no_show_rebook`)
-  at the next allowed moment. A positive reply spends the one rebook
+- If `rebookedOnce` is false, the thread isn't hostile, **and the no-show
+  was marked within 72 hours of the slot**: send the "No-show rebook"
+  template (ONE ever — idempotency kind `no_show_rebook`) at the next allowed
+  moment. Marked later than that, close the file instead — stage `no_show`,
+  `closedReason: "no_show"`, NO text, one report line. (2026-09-03 audit:
+  five field no-shows were marked 2 to 13 days late and all five got "we
+  missed you" bursts; one had already taken another job.) A positive reply spends the one rebook
   (`rebookedOnce: true`, fresh 3-slot offer). Silence past the chase pace's
   first nudge day → close, `closedReason: "no_show"`, template 8 voice.
 - A no-show on a rebooked slot → close immediately, no text, report.
@@ -418,10 +439,12 @@ been two voices in one thread.)
 The close-out text is the most effective nudge we send: two candidates
 replied within an hour of it (hospital, a week of salmonella) — and then sat
 two weeks while a "reopen?" text to Ari went unanswered. Do not park this on
-him. A blob in `unresponsive` whose candidate replies within **7 days** of
-the close-out with intent to continue (an apology plus "still interested",
-"can I still do it", a reason for the silence, a slot pick) is reopened once,
-automatically:
+him. A blob in `unresponsive` is reopened once, automatically, when either
+happens within **7 days** of the close-out: the candidate replies with intent
+to continue (an apology plus "still interested", "can I still do it", a
+reason for the silence, a slot pick), OR their `sales_assessments` row turns
+`completed` — someone finished the 50 questions six minutes after his
+close-out text, and nobody ever told him (2026-09-03 audit). Then:
 
 - set `reopenedOnce: true`, log `reopened` with their words;
 - stage back to where they were: `stage2_invited` (the same assessment link
@@ -429,8 +452,18 @@ automatically:
   or `slots_offered` (a fresh 3-slot offer this run, normal rules);
 - patch `job_applications.status` back (`'new'` for an assessment reopen,
   `'interview'` for a slots reopen) so the board un-settles the card;
-- reply with the matching "Reopen ack" template, then continue the normal
-  chase pace from today; report it ("Reopened: {name} — {reason}").
+- reply in ONE text (hard rule 4): an assessment reopen sends the "Reopen
+  ack"; a slots reopen sends template 4 with its reopen opener — that single
+  text is both the ack and the offer; a finished-assessment reopen sends
+  nothing yet and simply decides per the rubric this run (the slot offer or
+  the queued rejection is the reply);
+- report it, without their reason: "Reopened: {name} — back in the
+  assessment | picking a time | finished the assessment after the close-out".
+
+A reply that only says the link expired or asks for the link again gets the
+"Fresh link" template this run at ANY time, even past 7 days: renew the
+existing row with `invite` (dup-mint guard applies). That is not a reopen and
+does not spend `reopenedOnce`.
 
 A withdrawal or a bare courtesy ("thanks anyway") is not a reopen — warm
 close only. If `reopenedOnce` is already true, or the reply is later than 7
@@ -451,15 +484,27 @@ answers the Local check with a date past the slot window:
    of that month), set `waitingUntil` and keep stage `assessment_done`.
    Delete any holds for expired offers. The board shows "holding until".
 3. On `waitingUntil` (first in-window run that day or later): send the "Hold
-   check-in" template once, then the normal chase pace (nudge, close-out
-   `closedReason: "never_arrived"`). A reply with a new date can extend
-   `waitingUntil` once; a second extension closes warmly instead.
-4. Park the question on Ari exactly once (below) so he can override with
-   "zoom {name}" — his say-so books a normal slot with `booking.remote:
-   true`, the calendar title "Interview (video) — {name}", the
-   confirmation's address line replaced by "by video — you'll get the link
-   by text before the call", and a "Send {name} the video link" line in every
-   report until the slot passes.
+   check-in" template once — outbound kind `hold_checkin`, set
+   `logisticsCheck.checkinAt`. Silence: re-send the same template on the chase
+   pace's nudge days as kinds `hold_nudge1` / `hold_nudge2` (counted in
+   `nudges.hold`), then template 8 on the close-out day with stage →
+   `unresponsive`, `closedReason: "never_arrived"`. A reply with a new date
+   extends `waitingUntil` once (`waitingExtended: true`); a second extension
+   closes warmly instead. A candidate who answers the in-person line without
+   naming any date is on the same ladder — set `logisticsCheck.askedAt` and
+   let it run.
+4. **A video/phone request** — and only that — parks on Ari once (below) so
+   he can override with "zoom {name}": his say-so books a normal slot with
+   `booking.remote: true`, the calendar title "Interview (video) — {name}",
+   the confirmation's address line replaced by "by video — you'll get the
+   link by text before the call", and a "Send {name} the video link" line in
+   every report until the slot passes. **A date-hold is yours** — no
+   `flagForReport`, no escalation text; it rides the report's Holding line.
+5. **A video ask from someone who is already `booked` or `confirmed` is NOT
+   a cancellation** (it outranks the cancellation flow): keep the event, keep
+   the slot, reply with the "In-person only — booked" variant, park it once.
+   Sent on interview day that reply also serves as the morning-of rung — log
+   it in `booking.reminders` as kind `morning_of` so nothing doubles.
 
 ## Parking a question on Ari (2026-09-02 audit)
 
@@ -594,7 +639,8 @@ Invoices: {posted} posted · {flagged} need a job · {queued} queued   ← from 
                                                                         skill when it runs in the same
                                                                         session; omit when all zeros
 Parked on you: {Name — zoom or in person?}, ... | none   ← every open flagForReport, one line each
-Reopened: {Name — was sick, back in the assessment}   ← omit if none
+Reopened: {Name — back in the assessment}   ← never the reason; omit if none
+Holding: {Name — not local until Sep 15}   ← omit if none
 ⚠️ {escalations, one line each} | none
 ```
 
@@ -607,7 +653,16 @@ Calendar unreachable → skip slot offers this run, retry next, report if it
 persists a full day. Hold delete blocked or failed → rename the event to
 `RELEASED` (update is always allowed) and move on; a later run's sweep
 deletes it. Never let a stuck delete stall the run. SMS failure → retry next run; 2 consecutive failures for
-one candidate → escalate. Unparseable situation → do the safe smaller action
+one candidate → escalate. A send the carrier REJECTS outright (invalid or
+international number) is never retried: set `contactIssue` AND
+`flagForReport` ("Phone on file is invalid — fix it on this card, or tap
+Pass") so the board files the card under Your move, log `contact_failed`,
+and leave the stage where it is. Escalate it by SMS at most once, ever. If it
+is still unresolved on the chase pace's close-out day counted from the failed
+send, close it: stage `unresponsive`, `closedReason: "unreachable"`, patch
+`job_applications.status` to 'rejected', no text (there is nowhere to send
+one), one report line. (2026-09-03 audit: a Strong-interview applicant sat 29
+days while his card claimed the invite was going out.) Unparseable situation → do the safe smaller action
 (usually: nothing + escalate). A failed run loses nothing — state is in blobs;
 the next run picks up exactly where things stand. **SMS 429/timeout: the
 helper retries in the background — treat the send as PENDING, log it on the
@@ -623,7 +678,8 @@ were down so Ari knows to keep the Mac awake.
 
 ## References
 
-- `references/templates.md` — the nine message templates. Use them verbatim,
+- `references/templates.md` — every message template, numbered and named.
+  Use them verbatim,
   filling {placeholders}. Consistent voice is part of the brand.
 - `references/decision-rubric.md` — decision rails + worked judgment examples.
   Read it before every screening/decision phase, not from memory.

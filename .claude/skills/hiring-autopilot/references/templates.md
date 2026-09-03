@@ -5,6 +5,12 @@ texting from their phone — not a system. Never add employment promises, pay
 figures, or reasons for rejection. Never "Ask for …" phrasing. In dry-run,
 prefix `[DRY RUN → {first}] ` and send to Ari instead.
 
+If a candidate mentions illness, injury, hospital, family or anything else
+personal, **never echo it** — not to them, not to the van manager, not in the
+morning report. No "feel better", no "out sick". Send the template unchanged;
+an internal line says "candidate-side reason" at most. Pre-offer health
+details do not belong in a hiring record (rule 7).
+
 ## 1 · Stage-2 invite (screening advanced them)
 
 > Hi {first}, it's NearMe Roofing — good news, you're moving forward. Next
@@ -30,12 +36,12 @@ Assessment:
 Slots:
 > {first}, last call on those interview times — reply 1, 2 or 3 today.
 
-## 4 · Slot offer (apology opener only after a lost slot)
+## 4 · Slot offer (opener 1 after a lost slot, opener 2 for a reopen, else opener 3)
 
-> {Ah — that one just got taken. Fresh options: | Hi {first}, thanks for
-> applying! We'd like to invite you for an in-person interview at our
-> Redmond location. Here are a few options — reply with a number and let me
-> know what works:}
+> {Ah — that one just got taken. Fresh options: | No problem, {first} — glad
+> you reached out. Fresh options: | Hi {first}, thanks for applying! We'd
+> like to invite you for an in-person interview at our Redmond location.
+> Here are a few options — reply with a number and let me know what works:}
 > 1) {Tue, Jul 14 — 10:30 AM}
 > 2) {Wed, Jul 15 — 11:00 AM}
 > 3) {Fri, Jul 17 — 10:30 AM}
@@ -138,19 +144,22 @@ Morning-of missed (run woke <30 min before the slot, or after it):
 
 ## Unconfirmed heads-up (internal — to Ari, and to config.vmInterviewer.phone for a field interview; the last run ≥30 min before the slot)
 
-> ⚠ Hiring: {name}'s {10:30 AM} interview — never confirmed (no YES to any
-> reminder). 8 of 10 unconfirmed candidates so far didn't show. Worth a
-> call: {phone}.
+> ⚠ Hiring: {name}'s {10:30 AM} interview — never confirmed (no reply to the
+> booking or either reminder). Unconfirmed candidates have no-showed 8 of 11
+> times so far. Worth a call: {phone}.
 
-## Reopen ack (a closed-out candidate replied within 7 days wanting back in — their one reopen)
+## Reopen ack (a closed-out candidate came back within 7 days — their one reopen)
 
 Assessment still waiting:
 > No problem, {first} — thanks for reaching out. Your assessment link still
-> works whenever you're ready: {link}
+> works: {link}
 
-Picking a time:
-> No problem, {first} — glad you reached out. Fresh interview times coming
-> in a sec.
+They finished the assessment after our close-out text:
+> Got it, {first} — your assessment came through right after my last text.
+> Ignore that one; I'll be back to you with next steps.
+
+(Picking a time: no separate ack — send template 4 with its reopen opener.
+One text, hard rule 4.)
 
 ## Local check (before any slot offer when stage 1 said "just moving here", the city is blank, or the free text mentions relocating)
 
@@ -160,14 +169,30 @@ Picking a time:
 
 ## In-person only (a request for a video / phone interview)
 
+Not booked yet:
 > Interviews here are in person at our Redmond office — that part's firm.
 > If you'll be in the area, tell me roughly when and I'll line up times
 > for then.
+
+Already booked (their slot stays theirs):
+> Interviews here are in person at our Redmond office — that part's firm.
+> Your {Tue, Aug 24 — 11:00 AM} spot at {address} is still yours. If you
+> can't make it in person, tell me and I'll find another day.
 
 ## Hold ack (they named a date past the slot window)
 
 > Sounds good, {first} — I'll check back around {Sep 15}. If it changes,
 > text here anytime.
+
+## Local check nudge (chase-pace nudge days, same question again)
+
+> Hey {first} — still need a quick answer before I send interview times:
+> are you in the Redmond area now, or when will you be?
+
+## Fresh link (their assessment link expired, or they asked for it again — any time)
+
+> Hi {first}, it's NearMe Roofing — fresh assessment link for you (the old
+> one expired): {link}
 
 ## Hold check-in (once, on `waitingUntil`)
 
