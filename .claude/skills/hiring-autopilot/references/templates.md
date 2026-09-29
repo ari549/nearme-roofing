@@ -194,6 +194,11 @@ Already booked (their slot stays theirs):
 > Hi {first}, it's NearMe Roofing — fresh assessment link for you (the old
 > one expired): {link}
 
+## Floor hold (a closer under the 85 floor is asking for interview times — the real answer follows: Ari's invitation, or template 7 once the veto window closes; outbound kind `floor_hold`, once)
+
+> Thanks for reaching out, {first} — let me check on that and get back to
+> you.
+
 ## Hold check-in (once, on `waitingUntil`)
 
 > Hey {first}, NearMe Roofing — checking in like I said. In the area yet?

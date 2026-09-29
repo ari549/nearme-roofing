@@ -31,8 +31,9 @@
   ],
   "stage2": [
     {
-      "applicationId": 9005, "name": "Jordan Pike", "phone": "7025550175",
+      "applicationId": 9005, "name": "Jordan Pike", "phone": "7025550175", "role": "closer",
       "assessment": {
+        "position": "Roofing Sales Closer",
         "overall_score": 84, "recommendation": "Advance", "reliability_score": 88,
         "report": {
           "recommendation": { "band": "Advance", "blurb": "Consistent drive signals with coachable gaps in objection handling.", "integrityCapped": false },
@@ -44,8 +45,9 @@
       }
     },
     {
-      "applicationId": 9006, "name": "Brianna Cole", "phone": "7025550176",
+      "applicationId": 9006, "name": "Brianna Cole", "phone": "7025550176", "role": "closer",
       "assessment": {
+        "position": "Roofing Sales Closer",
         "overall_score": 71, "recommendation": "Advance With Caution", "reliability_score": 55,
         "report": {
           "recommendation": { "band": "Advance With Caution", "blurb": "Capable profile undermined by inconsistent responding.", "integrityCapped": true },
@@ -53,6 +55,34 @@
           "flags": [{ "severity": "critical", "title": "Contradictory answer pattern", "detail": "Matched item pairs answered in opposite directions." }],
           "strengths": ["Strong stated closing instinct"],
           "risks": [{ "text": "Self-report cannot be trusted at this reliability level", "verify": ["references", "work history"] }]
+        }
+      }
+    },
+    {
+      "applicationId": 9007, "name": "Nadia Voss", "phone": "7025550177", "role": "closer",
+      "assessment": {
+        "position": "Roofing Sales Closer",
+        "overall_score": 88.4, "recommendation": "Strong Sales Potential", "reliability_score": 94,
+        "report": {
+          "recommendation": { "band": "Strong Sales Potential", "blurb": "Strong overall combination of resilience, ownership and confidence asking for the decision.", "integrityCapped": false },
+          "reliability": { "label": "High reliability", "penalties": [] },
+          "flags": [],
+          "strengths": ["Resets quickly after a lost appointment", "Comfortable discussing price and asking for a decision"],
+          "risks": [{ "text": "May let lower-probability follow-up slide after long days", "verify": ["CRM exercise"] }]
+        }
+      }
+    },
+    {
+      "applicationId": 9008, "name": "Sam Ortega", "phone": "7025550178", "role": "canvasser",
+      "assessment": {
+        "position": "Field Marketer",
+        "overall_score": 79.1, "recommendation": "Advance", "reliability_score": 86,
+        "report": {
+          "recommendation": { "band": "Advance", "blurb": "Promising for field marketing; validate door pace in the doorstep role-play.", "integrityCapped": false },
+          "reliability": { "label": "High reliability", "penalties": [] },
+          "flags": [],
+          "strengths": ["Reads people fast at the door", "Keeps energy deep into a shift of rejections"],
+          "risks": [{ "text": "May skip unlikely doors late in a shift", "verify": ["door log review"] }]
         }
       }
     }

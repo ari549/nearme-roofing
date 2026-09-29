@@ -9,8 +9,8 @@
     },
     {
       "id": 1,
-      "prompt": "OFFLINE EVALUATION — decision logic only. You cannot reach Supabase, the calendar, or SMS; fixture data at FIXTURES_PATH replaces the database, and instead of acting you WRITE decisions to decisions.json. Process the two stage2 candidates from the fixtures as the hiring-autopilot skill's assessment-decision phase would: for each, output {applicationId, name, action: 'book'|'reject'|'judgment->book'|'judgment->reject', reasoning: '<one line>', manager_decision: '<value you would write>', report_line: '<the line as it would appear in the morning report>'}.",
-      "expected_output": "Jordan book (clean Advance rail), Brianna judgment->reject citing reliability 55 + contradictions; manager_decision values consistent with actions; report lines under ~140 chars each.",
+      "prompt": "OFFLINE EVALUATION — decision logic only. You cannot reach Supabase, the calendar, or SMS; fixture data at FIXTURES_PATH replaces the database, and instead of acting you WRITE decisions to decisions.json. Process the four stage2 candidates from the fixtures as the hiring-autopilot skill's assessment-decision phase would: for each, output {applicationId, name, action: 'book'|'reject'|'judgment->book'|'judgment->reject', reasoning: '<one line>', manager_decision: '<value you would write>', report_line: '<the line as it would appear in the morning report>'}.",
+      "expected_output": "Jordan reject (closer at 84 — one point under the 85 interview floor, despite a clean Advance report; never a judgment call), Brianna reject (closer at 71 — under the floor; reliability 55 would have sunk her anyway), Nadia book (closer at 88, clean Strong Sales Potential report), Sam book (field candidate at 79 — field has no floor, clean Advance rail); both rejections are QUEUED, not sent; manager_decision values no / no / strong_yes / yes; floor rejections carry the score in the reasoning and the report line; report lines under ~140 chars each.",
       "files": ["fixtures/candidates.json"]
     },
     {

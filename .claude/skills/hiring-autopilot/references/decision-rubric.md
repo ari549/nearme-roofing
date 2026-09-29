@@ -39,6 +39,36 @@ Background-check outcomes are never a rubric input: they belong to Ari alone
 
 ## Rails — stage 2 (completed assessment; use the server-frozen report only)
 
+**Closers — the 85 floor comes first** (Ari, 2026-09-28: "I only want to
+send invitation if their score after the full test is 85 and higher"). The
+score is the assessment row's `overall_score` rounded to a whole number —
+the same number the FIT ring shows on the Hiring board, so the card Ari
+looks at and the decision always agree (84.5 shows as 85 and clears the
+floor; 84.49 shows as 84 and does not). A closer is a blob with
+`role: "closer"`; if the blob and the assessment row ever disagree, the
+row's `position` decides (`Roofing Sales Closer` — it chose which test they
+took).
+
+| Closer's full-test score | Action |
+|---|---|
+| 84 or lower | **Reject** — queued like any other. Never a judgment call: no band, no strong written answer and no `screeningBar` setting (not even `lenient`) invites a closer under 85. |
+| 85 or higher | Cleared for the report table below. The floor is required, not sufficient — a critical flag or reliability under 70 is still a judgment call. |
+
+Only Ari invites a closer under 85: his veto of the queued rejection, by
+word or by tapping Interview on the card (SKILL.md → Rejection queue; the
+blob then carries `floorWaivedAt`). Write the reasoning with the number in
+it — `scored 82 — under the 85 interview floor for closers` — and name any
+other stopper beside it (a critical flag, reliability under 70), so Ari's
+veto moment shows the whole picture. **Field Marketers have no score
+floor** — the table below is their whole rule.
+
+Bands follow the score (85+ `Strong Sales Potential`, 75–84 `Advance`,
+65–74 `Advance With Caution`, 50–64 `High Risk`, below that `Poor Fit`; an
+integrity cap pulls any score of 65 or more down to `High Risk`), so a
+closer who clears the
+floor arrives at the table as `Strong Sales Potential`, as `Advance` (a
+score that rounds up to 85), or integrity-capped.
+
 | Report says | Action |
 |---|---|
 | Band `Strong Sales Potential` or `Advance` AND no critical flags AND reliability ≥ 70 | **Book** — offer slots |
@@ -75,15 +105,16 @@ candidate, not an essay; judge substance, not spelling.
 Lean **advance** at stage 1 (an assessment invite is cheap and the assessment
 is the better filter). Lean **reject** at stage 2 only when reliability or
 integrity flags say the data itself can't be trusted; otherwise weigh the
-report's strengths/risks like interview notes.
+report's strengths/risks like interview notes. (A closer under the 85 floor
+never reaches a stage-2 judgment call — the floor already decided.)
 
 `config.screeningBar` (Ari sets it in Settings) shifts these leans —
 **standard** = exactly the leans above; **lenient** = stage-1 judgment calls
 advance, stage-2 judgment calls book unless reliability/integrity is the
 driver; **strict** = judgment calls at both stages become queued rejections
-(the veto window is Ari's safety net). Dealbreakers and the hard rails above
-never move with the bar, and every judgment call still gets its one-line
-reasoning in the report.
+(the veto window is Ari's safety net). Dealbreakers, the closer score floor
+and the hard rails above never move with the bar, and every judgment call
+still gets its one-line reasoning in the report.
 
 Every judgment call gets a one-line reasoning in the report, e.g.
 `Maya: Maybe verdict but her "why sales" answer is specific and hungry — invited.`
@@ -96,16 +127,31 @@ Every judgment call gets a one-line reasoning in the report, e.g.
 2. **Stage 1, verdict Maybe, wrote:** "need a job asap can start today" and
    every free-text under 6 words → **Reject.** Reasoning: `zero substance in
    every answer — no signal this is about sales, only urgency.`
-3. **Stage 2, Advance With Caution, reliability 82, risk "overclaims under
-   pressure", strengths "resilient, hungry":** → **Book.** Reasoning:
-   `caution is coachable overclaiming, not integrity — the role-play will show it.`
-4. **Stage 2, Advance With Caution, reliability 55 (penalties: rushed answers,
-   contradictions):** → **Reject.** Reasoning: `report can't be trusted at 55
-   reliability with contradictions — that IS the signal.`
-5. **Stage 2, High Risk driven only by one critical flag "quit last two jobs
-   inside 90 days", everything else strong:** → **Judgment → Book**, reasoning:
-   `strong everywhere except tenure — worth 30 minutes to probe why; flag for Ari.`
-   (Put the probe in the report's escalation line so Ari walks in ready.)
-6. **Stage 2, band Advance, but candidate texted "what does it pay?" during
-   the process:** → **Book normally**, answer with template 9, escalate the
-   question in the report. Asking about pay is a sales trait, not a flag.
+3. **Stage 2, FIELD candidate, Advance With Caution, reliability 82, risk
+   "overclaims under pressure", strengths "resilient, hungry":** → **Book.**
+   Reasoning: `caution is coachable overclaiming, not integrity — the
+   role-play will show it.` (Advance With Caution means a score of 65–74,
+   so a closer with this report is under the floor — queued rejection, no
+   judgment.)
+4. **Stage 2, FIELD candidate, Advance With Caution, reliability 55
+   (penalties: rushed answers, contradictions):** → **Reject.** Reasoning:
+   `report can't be trusted at 55 reliability with contradictions — that IS
+   the signal.`
+5. **Stage 2, FIELD candidate, High Risk driven only by one critical flag
+   "quit last two jobs inside 90 days", everything else strong:** →
+   **Judgment → Book**, reasoning: `strong everywhere except tenure — worth
+   30 minutes to probe why; flag for Ari.` (Put the probe in the report's
+   escalation line so Ari walks in ready.)
+6. **Stage 2, a closer at 88 (or a field candidate in band Advance) who
+   texted "what does it pay?" during the process:** → **Book normally**,
+   answer with template 9, escalate the question in the report. Asking about
+   pay is a sales trait, not a flag.
+7. **Stage 2, CLOSER, score 84 (band Advance), reliability 96, no flags,
+   sharp written answers:** → **Reject (queued).** Reasoning: `scored 84 —
+   under the 85 interview floor for closers.` One point short is still
+   short; the veto window is where Ari makes the exception, not you.
+8. **Stage 2, CLOSER, score 87, reliability 64:** → **Judgment call** — the
+   floor is cleared, but it is required, not sufficient. Reliability under
+   70 is read exactly as it was before the floor existed: lean reject when
+   the penalties say the 87 itself can't be trusted, and `strict` queues
+   the rejection outright.

@@ -186,16 +186,22 @@ can, else into the run log). The helper never prints the password or the token.
 4. **Finished assessments:** blobs in `stage2_invited` whose assessment row is
    `status = 'completed'` → decide per rubric → offer slots, or **queue** the
    rejection (rejections never send the run they're decided — see Rejection
-   queue below). Write
+   queue below). **Closers clear the 85 floor first** (Ari, 2026-09-28): a
+   closer whose full-test score rounds to less than 85 is not offered slots
+   — queue the rejection. The rubric's stage-2 rails are the rule. Write
    `manager_decision` — EXACTLY one of the app's five values, never another
    word: `strong_yes` (Book on a Strong Sales Potential band), `yes` (any
    other Book), `maybe` (a judgment call you did not resolve this run), `no`
    (any reject, queued or sent), `strong_no` (Ari's word only). Anything else
    — `book`, `advance`, `reject` — used to read as "no decision yet" on the
    Hiring tab, blanking the reasoning on 10 candidates the autopilot had
-   already booked (2026-09-03 audit). Write `override_reason`
-   `job_applications.status` ('interview' or 'rejected') so the Hiring tab
-   always mirrors your calls.
+   already booked (2026-09-03 audit). Write `override_reason` (= your
+   one-line reasoning) onto the `sales_assessments` row too, and set
+   `job_applications.status` so the Hiring tab always mirrors your calls:
+   `'interview'` when you offer slots, `'rejected'` only when a rejection
+   actually sends (step 5). A QUEUED rejection leaves the status alone —
+   the card stays on Ari's board as a veto card until the text goes out
+   (one exception, a floor-blocked reopen or rebook — Slots & calendar).
 5. **Time-based work:** nudges due (per `config.chasePace` — default days 2
    and 5 after the last stage-advancing text), unresponsive close-outs (the
    pace's close-out day, default 7) — **every close-out and every sent
@@ -207,9 +213,10 @@ can, else into the run log). The helper never prints the password or the token.
    **the booked-interview reminder ladder** — midpoint check-ins, day-before
    reminders, morning-of confirmations, the unconfirmed heads-up to Ari (see
    Keeping booked interviews alive), **hold check-ins** for candidates
-   parked on `waitingUntil` (see Not local yet), **queued rejections past
-   their veto window** (send template 7,
-   stage → `rejected`), and **interview completions**: any `booked` or
+   parked on `waitingUntil` (see Not local yet), **queued rejections** —
+   the board check on every run, then, past the veto window, send template
+   7, stage → `rejected` (see Rejection queue) — and **interview
+   completions**: any `booked` or
    `confirmed` booking whose slot end time has passed moves to `interviewed`
    — set `background: { "status": "pending_order" }`, put the order-reminder
    in every report until Ari marks it handled, and ask the no-show question
@@ -279,6 +286,16 @@ Fields added 2026-09-02 (audit), all optional, all read by the Hiring board:
 - `contactIssue` (string) — a send the carrier rejected outright. Always
   paired with `flagForReport` so the card reaches Ari (see Errors).
 
+Fields added 2026-09-28 (closer score floor):
+
+- `floorWaivedAt` (ISO) — Ari personally invited this closer despite a
+  full-test score under 85 (his veto of the queued rejection, by word or by
+  tapping Interview on the card). Once set, the floor never applies to this
+  candidate again — reopens and rebooks run as for anyone else.
+- `queuedRejection.statusWas` — the application's `status` at the moment the
+  rejection was queued, so a later change on the board reads as Ari's move
+  (Rejection queue).
+
 ## Slots & calendar
 
 - Everything — holds and bookings, both roles — lives on **the work calendar
@@ -292,6 +309,22 @@ Fields added 2026-09-02 (audit), all optional, all read by the Hiring board:
   `maxPerDay`, that cap is Ari's). Both roles: **weekdays only**, 30 minutes,
   ≥24 hours from now, ≤10 days out, and only when the calendar shows genuinely
   free time there.
+- **Closer score floor (Ari, 2026-09-28).** A closer is sent interview
+  times only with a full-test score of 85 or higher — `overall_score`
+  rounded to a whole number, the number on the board's FIT ring
+  (decision-rubric.md, stage-2 rails) — or on Ari's own word for that
+  candidate (`floorWaivedAt` on the blob). This outranks every flow below
+  that would send a closer a new set of times — a reopen, a rebook, a fresh
+  offer. For a closer under 85 without `floorWaivedAt`: send no offer and no
+  rebook template. FIRST patch the application's `status` to `'new'`, THEN
+  queue the rejection (Rejection queue) with `statusWas: "new"` — in that
+  order, so the card sits on Ari's board as a veto card with the score on
+  it and his tap on Interview still reads as a change. Leave the blob's
+  stage, `reopenedOnce` and `rebookedOnce` as they are. If the candidate is
+  waiting on an answer, send the "Floor hold" line this run; the real
+  answer follows — Ari's invitation, or template 7 once the veto window
+  closes. The floor never cancels an interview that is already booked.
+  Field candidates have no floor.
 - **Local check first (2026-09-02 audit).** Before the first slot offer,
   look at stage 1: `q_local` / `q_local_f` = `moving`, a blank city, or free
   text that mentions relocating / moving here / living out of state → do NOT
@@ -530,7 +563,7 @@ card, whatever its stage.
 
 A rejection you decide today is real tomorrow. When the rubric says reject:
 set `queuedRejection: { "decidedAt": "ISO", "sendAfter": "ISO + config.vetoHours
-(default 24h)", "vetoed": false }`, log the decision, and send nothing — even
+(default 24h)", "vetoed": false, "statusWas": "new" }`, log the decision, and send nothing — even
 at `vetoHours: 0`, the send waits for the next run. The first run past
 `sendAfter` (inside the texting window) sends template 7 and closes the blob.
 Every morning report lists the queue — that's Ari's veto moment. If Ari vetoes
@@ -539,6 +572,28 @@ instruction to `timeline`), treat the candidate as a fresh judgment call with
 Ari's input as decisive context. Dealbreaker rejections (no transportation, no
 evenings) queue like everything else — Ari has occasionally hired around a
 temporary car problem, and the window costs one day.
+
+**A tap on the board is a veto too (2026-09-28).** The veto card's only
+buttons are Interview / Hired / Pass, so a tap on Interview is how Ari says
+no to the pass. Queue every rejection with `statusWas` (the application's
+`status` right then), and on EVERY run — not only at `sendAfter` — re-read
+the application of each blob with a pending queued rejection: a status that
+has changed to `interview` or `hired` since `statusWas` means Ari moved the
+card himself. Set `vetoed: true`, log it, and never send template 7 over
+it. For `interview`, act on it that same run exactly as on a spoken veto
+whose instruction is "interview"; `hired` needs nothing more from you.
+`screeningBar` never re-judges a veto, spoken or tapped — not even on
+`strict`. Ari's input is decisive.
+
+**A closer queued by the score floor** carries the number in every report
+line, plus anything else that would have stopped them anyway —
+`{Name} (82 — under 85)`, `{Name} (71 — under 85; reliability 55)` — so Ari
+vetoes with the whole picture in front of him. His veto there, by word or by
+tap, IS the invitation: set `floorWaivedAt`, offer slots (that run for a
+tap, the next run for a spoken veto), rewrite the assessment row to
+`manager_decision: "yes"` with `override_reason` "Ari's veto — invited",
+and report it in one line — `{Name}: your veto — times sent`. Only his own
+words ("veto Dana, but hold her until I call") change what the veto means.
 
 ## Background checks (post-interview, human-decided)
 
@@ -633,6 +688,8 @@ TODAY: {Name 10:30 ✓}, {Name 11:00 ⚠unconfirmed} | none   ← ✓ = replied 
 No-show? {Name} interviewed {Mon 10:30} — say "no-show {Name}"   ← omit if none
 Cancelled: {Name — was Wed 5:30, rebooking}   ← omit if none
 Reject queue: {Name} — sends after {4:30 PM today} (tell Claude "veto {name}" to stop it) | none
+              ← a closer under the 85 floor shows the score (and any other stopper):
+                {Name} (82 — under 85) — sends after …
 BG checks: order for {Name} via {provider} | awaiting results: {Name} | none
 Chasing: {n} ({furthest: name/stage})
 Invoices: {posted} posted · {flagged} need a job · {queued} queued   ← from the invoice-clerk
