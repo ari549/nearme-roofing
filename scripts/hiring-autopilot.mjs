@@ -28,11 +28,7 @@
 //   select <table> [pgrst-query]   → all rows (auto-paginated past 1000)
 //   insert <table> [file]          ← JSON: object|array → inserted row(s)
 //   patch  <table> <pgrst-query> [file]  ← JSON: patch object → updated row(s)
-//   invite <applicationId> [file]  ← JSON: {name,phone,email,role} → creates the
-//                                    sales_assessments row exactly like the app
-//                                    (token + sha256 hash + position) and returns
-//                                    { assessmentId, link }. The agent sends the
-//                                    SMS itself via `sms` using the templates.
+//   invite                         → REFUSED: the assessment is off (SKILL.md rule 10)
 //   sms [file]                     ← JSON: {to, body, entry_key?} → send-sms → result
 //   json <file|entry_key> [dot.path] [--keys] [--pick=f1,f2]
 //                                  → inspect big JSON (a blob, or an oversized
@@ -65,14 +61,15 @@
 import { readFileSync, existsSync, writeFileSync, readFileSync as rf } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { randomBytes, createHash } from 'node:crypto';
 
 const ENV_PATH = join(homedir(), '.config', 'nearme', 'hiring-autopilot.env');
 const TOKEN_CACHE = join(tmpdir(), 'nearme-hiring-token.json');
 const CONFIG_KEY = 'hire_auto_config';
-const PUBLIC_ORIGIN = 'https://app.nearmeroofingcompany.com';
 
 const die = (msg) => { console.error(msg); process.exit(1); };
+// Ari, 2026-12-16: the candidate assessment is OFF. Nothing in this helper may
+// mint, renew or text an assessment link. SKILL.md rule 10 is the authority.
+const TEST_OFF = 'REFUSED: the assessment is OFF (Ari, 2026-12-16). Send nothing about it; see SKILL.md rule 10.';
 
 // ── env ──────────────────────────────────────────────────────────────────────
 // Credentials come from the local env file when present (the Mac), else from
@@ -168,10 +165,6 @@ const inputJSON = async (file) => {
 const out = (v) => console.log(JSON.stringify(v));
 
 // ── app-parity primitives ─────────────────────────────────────────────────────
-const makeToken = () => randomBytes(32).toString('hex');            // === src/AssessmentReport makeToken
-const sha256Hex = (s) => createHash('sha256').update(s).digest('hex'); // === sha256Hex
-const positionFor = (role) => (role === 'canvasser' || role === 'field' || role === 'Field Marketer')
-  ? 'Field Marketer' : 'Roofing Sales Closer';
 
 // ── commands ───────────────────────────────────────────────────────────────────
 const [cmd, a1, a2, a3] = process.argv.slice(2);
@@ -233,33 +226,25 @@ switch (cmd) {
   }
   case 'insert': {
     if (!a1) die('usage: insert <table> [payload-file]  (else object|array JSON on stdin)');
+    if (/^sales_assessments\b/.test(a1)) die(TEST_OFF);
     out(await rest(env, 'POST', `${a1}`, { body: await inputJSON(a2), prefer: 'return=representation' }));
     break;
   }
   case 'patch': {
     if (!a1 || !a2) die('usage: patch <table> <pgrst-query> [payload-file]  (else patch JSON on stdin)');
-    out(await rest(env, 'PATCH', `${a1}?${a2}`, { body: await inputJSON(a3), prefer: 'return=representation' }));
+    const patch = await inputJSON(a3);
+    if (/^sales_assessments\b/.test(a1) && patch && ('token_hash' in patch || 'expires_at' in patch)) die(TEST_OFF);
+    out(await rest(env, 'PATCH', `${a1}?${a2}`, { body: patch, prefer: 'return=representation' }));
     break;
   }
   case 'invite': {
-    if (!a1) die('usage: invite <applicationId> [payload-file]  (else {name,phone,email,role} on stdin)');
-    const { name, phone, email, role } = await inputJSON(a2);
-    const t = makeToken();
-    const row = await rest(env, 'POST', 'sales_assessments', {
-      body: {
-        application_id: a1, candidate_name: name || '',
-        candidate_phone: phone || '', candidate_email: email || '',
-        token_hash: sha256Hex(t), position: positionFor(role),
-      },
-      prefer: 'return=representation',
-    });
-    const created = Array.isArray(row) ? row[0] : row;
-    out({ assessmentId: created.id, link: `${PUBLIC_ORIGIN}/assessment?t=${t}` });
+    die(TEST_OFF);
     break;
   }
   case 'sms': {
     const { to, body, entry_key } = await inputJSON(a1);
     if (!to || !body) die('sms needs {to, body}');
+    if (/\/assessment\b/i.test(body)) die(TEST_OFF);
     const res = await fetch(`${env.SUPABASE_URL}/functions/v1/send-sms`, {
       method: 'POST',
       headers: { apikey: env.ANON_KEY, Authorization: `Bearer ${await tok(env)}`, 'Content-Type': 'application/json' },

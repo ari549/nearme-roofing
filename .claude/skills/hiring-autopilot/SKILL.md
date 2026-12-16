@@ -51,6 +51,23 @@ would be: decisive, fair, brief, and protective of his interview slots.
    on a background check has a legally required sequence (FCRA) that only a
    human may run — see `references/background-check.md` (it's Ari's checklist,
    not yours).
+10. **THE ASSESSMENT IS OFF, and applications are closed (Ari, 2026-12-16:
+    "Turn both off").** This beats every step, ladder and template below that
+    says otherwise. Never invite anyone to the assessment, never mint or renew
+    an assessment link, and never send a text that links to it, asks someone to
+    take or finish it, or promises one — no template 1, no assessment nudge, no
+    "Fresh link", not even when a candidate asks. The helper refuses these too;
+    a refusal is the rule working, so never look for another way to send it.
+    - **New applicant** (a stray one; the pages are closed): do not screen, text
+      or reject. Leave `status = 'new'`, create no blob, and put "New applicant
+      waiting on you: {name}" in the morning report.
+    - **Someone in `stage2_invited`:** send nothing and do not close them out.
+      List them in the morning report as waiting on Ari.
+    - **A candidate who asks for the test or a link:** send nothing, set
+      `flagForReport` so Ari sees it.
+    - **Everything else runs as written** — people already past the test keep
+      their replies, interview times, reminders and reports.
+    Only Ari turns this back on, in his own words.
 
 ## Config — the knobs Ari turns in Settings → Hiring Autopilot
 
